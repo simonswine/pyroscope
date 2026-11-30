@@ -1,9 +1,10 @@
 package queryfrontend
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"math/rand"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -171,8 +172,17 @@ func NewQueryFrontend(
 	return qf
 }
 
-var xrand = rand.New(rand.NewSource(4349676827832284783))
-var xrandMutex = sync.Mutex{} // todo fix the race properly
+type blockOrder func([]*metastorev1.BlockMeta)
+
+func shuffleBlocks(blocks []*metastorev1.BlockMeta) {
+	rand.Shuffle(len(blocks), func(i, j int) { blocks[i], blocks[j] = blocks[j], blocks[i] })
+}
+
+func orderBlocksByTime(blocks []*metastorev1.BlockMeta) {
+	slices.SortFunc(blocks, func(a, b *metastorev1.BlockMeta) int {
+		return cmp.Or(cmp.Compare(b.MaxTime, a.MaxTime), cmp.Compare(b.MinTime, a.MinTime), cmp.Compare(a.Id, b.Id))
+	})
+}
 
 type measuredQueryBackend struct {
 	upstream       QueryBackend
@@ -193,6 +203,10 @@ func (q *QueryFrontend) Query(
 	ctx context.Context,
 	req *queryv1.QueryRequest,
 ) (*queryv1.QueryResponse, error) {
+	return q.doQuery(ctx, req, shuffleBlocks)
+}
+
+func (q *QueryFrontend) doQuery(ctx context.Context, req *queryv1.QueryRequest, order blockOrder) (*queryv1.QueryResponse, error) {
 	span, ctx := tracing.StartSpanFromContext(ctx, "QueryFrontend.Query")
 	defer span.Finish()
 	span.SetTag("start_time", req.StartTime)
@@ -269,12 +283,7 @@ func (q *QueryFrontend) Query(
 	}
 	level.Info(q.logger).Log(logArgs...)
 
-	// Randomize the order of blocks to avoid hotspots.
-	xrandMutex.Lock()
-	xrand.Shuffle(len(blocks), func(i, j int) {
-		blocks[i], blocks[j] = blocks[j], blocks[i]
-	})
-	xrandMutex.Unlock()
+	order(blocks)
 
 	var p *queryv1.QueryPlan
 	switch q.queryPlanType {

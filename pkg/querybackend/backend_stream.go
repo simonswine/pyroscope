@@ -23,6 +23,12 @@ type StreamingQueryHandler interface {
 }
 
 func (q *QueryBackend) InvokeStream(req *queryv1.InvokeRequest, stream queryv1.QueryBackendService_InvokeStreamServer) error {
+	if len(req.GetQuery()) == 1 {
+		kind := req.Query[0].GetQueryType()
+		if kind == queryv1.QueryType_QUERY_TIME_SERIES || kind == queryv1.QueryType_QUERY_TIME_SERIES_COMPACT {
+			return q.streamSeriesWindows(req, stream)
+		}
+	}
 	if err := metadatastream.Validate(req); err != nil {
 		return err
 	}

@@ -7,6 +7,8 @@
 package querysessionv1
 
 import (
+	v1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	v11 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -147,6 +149,15 @@ func (x *SessionRequest) GetResetStringTable() *SessionResetRequest {
 	return nil
 }
 
+func (x *SessionRequest) GetSelectSeries() *v1.SelectSeriesRequest {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Payload.(*sessionRequest_SelectSeries); ok {
+			return x.SelectSeries
+		}
+	}
+	return nil
+}
+
 func (x *SessionRequest) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -181,6 +192,14 @@ func (x *SessionRequest) SetResetStringTable(v *SessionResetRequest) {
 		return
 	}
 	x.xxx_hidden_Payload = &sessionRequest_ResetStringTable{v}
+}
+
+func (x *SessionRequest) SetSelectSeries(v *v1.SelectSeriesRequest) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &sessionRequest_SelectSeries{v}
 }
 
 func (x *SessionRequest) HasPayload() bool {
@@ -222,6 +241,14 @@ func (x *SessionRequest) HasResetStringTable() bool {
 	return ok
 }
 
+func (x *SessionRequest) HasSelectSeries() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*sessionRequest_SelectSeries)
+	return ok
+}
+
 func (x *SessionRequest) ClearPayload() {
 	x.xxx_hidden_Payload = nil
 }
@@ -250,11 +277,18 @@ func (x *SessionRequest) ClearResetStringTable() {
 	}
 }
 
+func (x *SessionRequest) ClearSelectSeries() {
+	if _, ok := x.xxx_hidden_Payload.(*sessionRequest_SelectSeries); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
 const SessionRequest_Payload_not_set_case case_SessionRequest_Payload = 0
 const SessionRequest_Query_case case_SessionRequest_Payload = 2
 const SessionRequest_Next_case case_SessionRequest_Payload = 3
 const SessionRequest_Cancel_case case_SessionRequest_Payload = 4
 const SessionRequest_ResetStringTable_case case_SessionRequest_Payload = 5
+const SessionRequest_SelectSeries_case case_SessionRequest_Payload = 6
 
 func (x *SessionRequest) WhichPayload() case_SessionRequest_Payload {
 	if x == nil {
@@ -269,6 +303,8 @@ func (x *SessionRequest) WhichPayload() case_SessionRequest_Payload {
 		return SessionRequest_Cancel_case
 	case *sessionRequest_ResetStringTable:
 		return SessionRequest_ResetStringTable_case
+	case *sessionRequest_SelectSeries:
+		return SessionRequest_SelectSeries_case
 	default:
 		return SessionRequest_Payload_not_set_case
 	}
@@ -283,6 +319,7 @@ type SessionRequest_builder struct {
 	Next             *SessionNext
 	Cancel           *SessionCancel
 	ResetStringTable *SessionResetRequest
+	SelectSeries     *v1.SelectSeriesRequest
 	// -- end of xxx_hidden_Payload
 }
 
@@ -302,6 +339,9 @@ func (b0 SessionRequest_builder) Build() *SessionRequest {
 	}
 	if b.ResetStringTable != nil {
 		x.xxx_hidden_Payload = &sessionRequest_ResetStringTable{b.ResetStringTable}
+	}
+	if b.SelectSeries != nil {
+		x.xxx_hidden_Payload = &sessionRequest_SelectSeries{b.SelectSeries}
 	}
 	return m0
 }
@@ -336,6 +376,10 @@ type sessionRequest_ResetStringTable struct {
 	ResetStringTable *SessionResetRequest `protobuf:"bytes,5,opt,name=reset_string_table,json=resetStringTable,proto3,oneof"`
 }
 
+type sessionRequest_SelectSeries struct {
+	SelectSeries *v1.SelectSeriesRequest `protobuf:"bytes,6,opt,name=select_series,json=selectSeries,proto3,oneof"`
+}
+
 func (*sessionRequest_Query) isSessionRequest_Payload() {}
 
 func (*sessionRequest_Next) isSessionRequest_Payload() {}
@@ -343,6 +387,8 @@ func (*sessionRequest_Next) isSessionRequest_Payload() {}
 func (*sessionRequest_Cancel) isSessionRequest_Payload() {}
 
 func (*sessionRequest_ResetStringTable) isSessionRequest_Payload() {}
+
+func (*sessionRequest_SelectSeries) isSessionRequest_Payload() {}
 
 type SessionQuery struct {
 	state                 protoimpl.MessageState `protogen:"opaque.v1"`
@@ -736,6 +782,15 @@ func (x *SessionFrame) GetTableReset() *SessionTableReset {
 	return nil
 }
 
+func (x *SessionFrame) GetTimeline() *v11.SeriesWindow {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Payload.(*sessionFrame_Timeline); ok {
+			return x.Timeline
+		}
+	}
+	return nil
+}
+
 func (x *SessionFrame) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -770,6 +825,14 @@ func (x *SessionFrame) SetTableReset(v *SessionTableReset) {
 		return
 	}
 	x.xxx_hidden_Payload = &sessionFrame_TableReset{v}
+}
+
+func (x *SessionFrame) SetTimeline(v *v11.SeriesWindow) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &sessionFrame_Timeline{v}
 }
 
 func (x *SessionFrame) HasPayload() bool {
@@ -811,6 +874,14 @@ func (x *SessionFrame) HasTableReset() bool {
 	return ok
 }
 
+func (x *SessionFrame) HasTimeline() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*sessionFrame_Timeline)
+	return ok
+}
+
 func (x *SessionFrame) ClearPayload() {
 	x.xxx_hidden_Payload = nil
 }
@@ -839,11 +910,18 @@ func (x *SessionFrame) ClearTableReset() {
 	}
 }
 
+func (x *SessionFrame) ClearTimeline() {
+	if _, ok := x.xxx_hidden_Payload.(*sessionFrame_Timeline); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
 const SessionFrame_Payload_not_set_case case_SessionFrame_Payload = 0
 const SessionFrame_Page_case case_SessionFrame_Payload = 2
 const SessionFrame_Complete_case case_SessionFrame_Payload = 3
 const SessionFrame_Error_case case_SessionFrame_Payload = 4
 const SessionFrame_TableReset_case case_SessionFrame_Payload = 5
+const SessionFrame_Timeline_case case_SessionFrame_Payload = 6
 
 func (x *SessionFrame) WhichPayload() case_SessionFrame_Payload {
 	if x == nil {
@@ -858,6 +936,8 @@ func (x *SessionFrame) WhichPayload() case_SessionFrame_Payload {
 		return SessionFrame_Error_case
 	case *sessionFrame_TableReset:
 		return SessionFrame_TableReset_case
+	case *sessionFrame_Timeline:
+		return SessionFrame_Timeline_case
 	default:
 		return SessionFrame_Payload_not_set_case
 	}
@@ -873,6 +953,8 @@ type SessionFrame_builder struct {
 	Complete   *SessionComplete
 	Error      *SessionError
 	TableReset *SessionTableReset
+	// A completed window from the backend stream.
+	Timeline *v11.SeriesWindow
 	// -- end of xxx_hidden_Payload
 }
 
@@ -892,6 +974,9 @@ func (b0 SessionFrame_builder) Build() *SessionFrame {
 	}
 	if b.TableReset != nil {
 		x.xxx_hidden_Payload = &sessionFrame_TableReset{b.TableReset}
+	}
+	if b.Timeline != nil {
+		x.xxx_hidden_Payload = &sessionFrame_Timeline{b.Timeline}
 	}
 	return m0
 }
@@ -926,6 +1011,11 @@ type sessionFrame_TableReset struct {
 	TableReset *SessionTableReset `protobuf:"bytes,5,opt,name=table_reset,json=tableReset,proto3,oneof"`
 }
 
+type sessionFrame_Timeline struct {
+	// A completed window from the backend stream.
+	Timeline *v11.SeriesWindow `protobuf:"bytes,6,opt,name=timeline,proto3,oneof"`
+}
+
 func (*sessionFrame_Page) isSessionFrame_Payload() {}
 
 func (*sessionFrame_Complete) isSessionFrame_Payload() {}
@@ -933,6 +1023,8 @@ func (*sessionFrame_Complete) isSessionFrame_Payload() {}
 func (*sessionFrame_Error) isSessionFrame_Payload() {}
 
 func (*sessionFrame_TableReset) isSessionFrame_Payload() {}
+
+func (*sessionFrame_Timeline) isSessionFrame_Payload() {}
 
 type SessionPage struct {
 	state                 protoimpl.MessageState `protogen:"opaque.v1"`
@@ -1471,13 +1563,14 @@ var File_querysession_v1_querysession_proto protoreflect.FileDescriptor
 
 const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\n" +
-	"\"querysession/v1/querysession.proto\x12\x0fquerysession.v1\"\xa6\x02\n" +
+	"\"querysession/v1/querysession.proto\x12\x0fquerysession.v1\x1a\x14query/v1/query.proto\x1a\x18querier/v1/querier.proto\"\xee\x02\n" +
 	"\x0eSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\x05query\x18\x02 \x01(\v2\x1d.querysession.v1.SessionQueryH\x00R\x05query\x122\n" +
 	"\x04next\x18\x03 \x01(\v2\x1c.querysession.v1.SessionNextH\x00R\x04next\x128\n" +
 	"\x06cancel\x18\x04 \x01(\v2\x1e.querysession.v1.SessionCancelH\x00R\x06cancel\x12T\n" +
-	"\x12reset_string_table\x18\x05 \x01(\v2$.querysession.v1.SessionResetRequestH\x00R\x10resetStringTableB\t\n" +
+	"\x12reset_string_table\x18\x05 \x01(\v2$.querysession.v1.SessionResetRequestH\x00R\x10resetStringTable\x12F\n" +
+	"\rselect_series\x18\x06 \x01(\v2\x1f.querier.v1.SelectSeriesRequestH\x00R\fselectSeriesB\t\n" +
 	"\apayload\"\xdf\x01\n" +
 	"\fSessionQuery\x129\n" +
 	"\n" +
@@ -1495,14 +1588,15 @@ const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\",\n" +
 	"\rSessionCancel\x12\x1b\n" +
 	"\ttarget_id\x18\x01 \x01(\tR\btargetId\"\x15\n" +
-	"\x13SessionResetRequest\"\x9b\x02\n" +
+	"\x13SessionResetRequest\"\xd1\x02\n" +
 	"\fSessionFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x122\n" +
 	"\x04page\x18\x02 \x01(\v2\x1c.querysession.v1.SessionPageH\x00R\x04page\x12>\n" +
 	"\bcomplete\x18\x03 \x01(\v2 .querysession.v1.SessionCompleteH\x00R\bcomplete\x125\n" +
 	"\x05error\x18\x04 \x01(\v2\x1d.querysession.v1.SessionErrorH\x00R\x05error\x12E\n" +
 	"\vtable_reset\x18\x05 \x01(\v2\".querysession.v1.SessionTableResetH\x00R\n" +
-	"tableResetB\t\n" +
+	"tableReset\x124\n" +
+	"\btimeline\x18\x06 \x01(\v2\x16.query.v1.SeriesWindowH\x00R\btimelineB\t\n" +
 	"\apayload\"\x95\x02\n" +
 	"\vSessionPage\x129\n" +
 	"\n" +
@@ -1539,40 +1633,44 @@ const file_querysession_v1_querysession_proto_rawDesc = "" +
 var file_querysession_v1_querysession_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_querysession_v1_querysession_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_querysession_v1_querysession_proto_goTypes = []any{
-	(QueryType)(0),              // 0: querysession.v1.QueryType
-	(*SessionRequest)(nil),      // 1: querysession.v1.SessionRequest
-	(*SessionQuery)(nil),        // 2: querysession.v1.SessionQuery
-	(*SessionNext)(nil),         // 3: querysession.v1.SessionNext
-	(*SessionCancel)(nil),       // 4: querysession.v1.SessionCancel
-	(*SessionResetRequest)(nil), // 5: querysession.v1.SessionResetRequest
-	(*SessionFrame)(nil),        // 6: querysession.v1.SessionFrame
-	(*SessionPage)(nil),         // 7: querysession.v1.SessionPage
-	(*SessionStringDelta)(nil),  // 8: querysession.v1.SessionStringDelta
-	(*SessionLabelSet)(nil),     // 9: querysession.v1.SessionLabelSet
-	(*SessionLabelRef)(nil),     // 10: querysession.v1.SessionLabelRef
-	(*SessionComplete)(nil),     // 11: querysession.v1.SessionComplete
-	(*SessionError)(nil),        // 12: querysession.v1.SessionError
-	(*SessionTableReset)(nil),   // 13: querysession.v1.SessionTableReset
+	(QueryType)(0),                 // 0: querysession.v1.QueryType
+	(*SessionRequest)(nil),         // 1: querysession.v1.SessionRequest
+	(*SessionQuery)(nil),           // 2: querysession.v1.SessionQuery
+	(*SessionNext)(nil),            // 3: querysession.v1.SessionNext
+	(*SessionCancel)(nil),          // 4: querysession.v1.SessionCancel
+	(*SessionResetRequest)(nil),    // 5: querysession.v1.SessionResetRequest
+	(*SessionFrame)(nil),           // 6: querysession.v1.SessionFrame
+	(*SessionPage)(nil),            // 7: querysession.v1.SessionPage
+	(*SessionStringDelta)(nil),     // 8: querysession.v1.SessionStringDelta
+	(*SessionLabelSet)(nil),        // 9: querysession.v1.SessionLabelSet
+	(*SessionLabelRef)(nil),        // 10: querysession.v1.SessionLabelRef
+	(*SessionComplete)(nil),        // 11: querysession.v1.SessionComplete
+	(*SessionError)(nil),           // 12: querysession.v1.SessionError
+	(*SessionTableReset)(nil),      // 13: querysession.v1.SessionTableReset
+	(*v1.SelectSeriesRequest)(nil), // 14: querier.v1.SelectSeriesRequest
+	(*v11.SeriesWindow)(nil),       // 15: query.v1.SeriesWindow
 }
 var file_querysession_v1_querysession_proto_depIdxs = []int32{
 	2,  // 0: querysession.v1.SessionRequest.query:type_name -> querysession.v1.SessionQuery
 	3,  // 1: querysession.v1.SessionRequest.next:type_name -> querysession.v1.SessionNext
 	4,  // 2: querysession.v1.SessionRequest.cancel:type_name -> querysession.v1.SessionCancel
 	5,  // 3: querysession.v1.SessionRequest.reset_string_table:type_name -> querysession.v1.SessionResetRequest
-	0,  // 4: querysession.v1.SessionQuery.query_type:type_name -> querysession.v1.QueryType
-	7,  // 5: querysession.v1.SessionFrame.page:type_name -> querysession.v1.SessionPage
-	11, // 6: querysession.v1.SessionFrame.complete:type_name -> querysession.v1.SessionComplete
-	12, // 7: querysession.v1.SessionFrame.error:type_name -> querysession.v1.SessionError
-	13, // 8: querysession.v1.SessionFrame.table_reset:type_name -> querysession.v1.SessionTableReset
-	0,  // 9: querysession.v1.SessionPage.query_type:type_name -> querysession.v1.QueryType
-	8,  // 10: querysession.v1.SessionPage.strings:type_name -> querysession.v1.SessionStringDelta
-	9,  // 11: querysession.v1.SessionPage.series:type_name -> querysession.v1.SessionLabelSet
-	10, // 12: querysession.v1.SessionLabelSet.labels:type_name -> querysession.v1.SessionLabelRef
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	14, // 4: querysession.v1.SessionRequest.select_series:type_name -> querier.v1.SelectSeriesRequest
+	0,  // 5: querysession.v1.SessionQuery.query_type:type_name -> querysession.v1.QueryType
+	7,  // 6: querysession.v1.SessionFrame.page:type_name -> querysession.v1.SessionPage
+	11, // 7: querysession.v1.SessionFrame.complete:type_name -> querysession.v1.SessionComplete
+	12, // 8: querysession.v1.SessionFrame.error:type_name -> querysession.v1.SessionError
+	13, // 9: querysession.v1.SessionFrame.table_reset:type_name -> querysession.v1.SessionTableReset
+	15, // 10: querysession.v1.SessionFrame.timeline:type_name -> query.v1.SeriesWindow
+	0,  // 11: querysession.v1.SessionPage.query_type:type_name -> querysession.v1.QueryType
+	8,  // 12: querysession.v1.SessionPage.strings:type_name -> querysession.v1.SessionStringDelta
+	9,  // 13: querysession.v1.SessionPage.series:type_name -> querysession.v1.SessionLabelSet
+	10, // 14: querysession.v1.SessionLabelSet.labels:type_name -> querysession.v1.SessionLabelRef
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_querysession_v1_querysession_proto_init() }
@@ -1585,12 +1683,14 @@ func file_querysession_v1_querysession_proto_init() {
 		(*sessionRequest_Next)(nil),
 		(*sessionRequest_Cancel)(nil),
 		(*sessionRequest_ResetStringTable)(nil),
+		(*sessionRequest_SelectSeries)(nil),
 	}
 	file_querysession_v1_querysession_proto_msgTypes[5].OneofWrappers = []any{
 		(*sessionFrame_Page)(nil),
 		(*sessionFrame_Complete)(nil),
 		(*sessionFrame_Error)(nil),
 		(*sessionFrame_TableReset)(nil),
+		(*sessionFrame_Timeline)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

@@ -37,6 +37,7 @@ func TestStreamMetadataOperations(t *testing.T) {
 			limits.On("MaxQueryLookback", "t").Return(time.Duration(0))
 			limits.On("MaxQueryLength", "t").Return(time.Duration(0))
 			limits.On("QuerySanitizeOnMerge", "t").Return(true)
+			limits.On("ForceDatasetIndexLookup", "t").Return(false)
 			meta := new(mockmetastorev1.MockMetadataQueryServiceClient)
 			meta.On("QueryMetadata", mock.Anything, mock.Anything).Return(&metastorev1.QueryMetadataResponse{Blocks: []*metastorev1.BlockMeta{{Id: "block"}}}, nil)
 			backend := streamMetadataBackend{stream: func(_ context.Context, r *queryv1.InvokeRequest, send func(*queryv1.InvokeStreamResponse) error) error {
@@ -50,7 +51,7 @@ func TestStreamMetadataOperations(t *testing.T) {
 				require.NoError(t, encoder.Add(e))
 				return encoder.Flush()
 			}}
-			q := NewQueryFrontend(log.NewNopLogger(), limits, frontend.Config{}, meta, nil, backend, nil, nil, nil)
+			q := NewQueryFrontend(log.NewNopLogger(), limits, frontend.Config{}, 0, meta, nil, backend, nil, nil)
 			var actual []metadatastream.Element
 			err := q.streamMetadata(tenant.InjectTenantID(context.Background(), "t"), querysession.Request{Type: kind, Start: 1000, End: 2000, Name: "service_name", Matchers: []string{`{service_name="example"}`}}, func(e metadatastream.Element) error { actual = append(actual, e); return nil })
 			require.NoError(t, err)

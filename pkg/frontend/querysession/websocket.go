@@ -3,6 +3,7 @@ package querysession
 import (
 	"context"
 	"errors"
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	"net/http"
 	"sync"
 	"time"
@@ -153,7 +154,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		h.mu.Unlock()
-		if req.Op == "query" && c.sessions[req.ID] != nil {
+		if (req.Op == "query" || req.Op == "select_series") && c.sessions[req.ID] != nil {
 			c.mu.Unlock()
 			return
 		}
@@ -179,6 +180,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			var cursor *cursor
 			var err error
 			switch req.Op {
+			case "select_series":
+				if h.SelectSeries == nil {
+					err = errors.New("SelectSeries unavailable")
+					break
+				}
+				err = h.SelectSeries(taskCtx, req.SelectSeries, func(window *queryv1.SeriesWindow) error {
+					if err := taskCtx.Err(); err != nil {
+						return err
+					}
+					return c.write(frame{ID: req.ID, Op: "timeline", Timeline: window})
+				})
+				if err == nil {
+					err = c.write(frame{ID: req.ID, Op: "complete", QueryComplete: true})
+				}
 			case "query":
 				// Session execution outlives this page task, but not the connection.
 				cursor, err = h.start(ctx, tenantID, req)
@@ -196,7 +211,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			default:
 				err = errors.New("unsupported operation")
 			}
-			if err == nil {
+			if err == nil && cursor != nil {
 				var p *page
 				p, err = cursor.get(taskCtx, req.PageSize)
 				if err == nil {
