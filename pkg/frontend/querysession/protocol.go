@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	querysessionv1 "github.com/grafana/pyroscope/api/gen/proto/go/querysession/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -13,6 +15,7 @@ import (
 // api/querysession/v1/querysession.proto, shared by the frontend and profilecli.
 // This value type avoids copying protobuf message-state locks into sessions.
 type Request struct {
+	SelectSeries         *querierv1.SelectSeriesRequest
 	ID, Op, Type         string
 	Start, End           int64
 	Matchers, LabelNames []string
@@ -30,6 +33,7 @@ type StringDelta struct {
 // Frame is a normalized server event. Its JSON representation is exclusively
 // defined by the generated SessionFrame oneof, not by Go struct field tags.
 type Frame struct {
+	Timeline      *queryv1.SeriesWindow
 	ID, Op, Type  string
 	Strings       *StringDelta
 	Series        [][][2]int
@@ -76,6 +80,8 @@ func wireIndex(v int) (uint32, error) {
 func (r Request) MarshalJSON() ([]byte, error) {
 	out := querysessionv1.SessionRequest_builder{Id: r.ID}
 	switch r.Op {
+	case "select_series":
+		out.SelectSeries = r.SelectSeries
 	case "query":
 		kind, err := metadataQueryType(r.Type)
 		if err != nil {
@@ -108,6 +114,8 @@ func (r *Request) UnmarshalJSON(b []byte) error {
 	}
 	out := Request{ID: in.GetId()}
 	switch in.WhichPayload() {
+	case querysessionv1.SessionRequest_SelectSeries_case:
+		out.Op, out.SelectSeries = "select_series", in.GetSelectSeries()
 	case querysessionv1.SessionRequest_Query_case:
 		p := in.GetQuery()
 		kind, err := metadataQueryName(p.GetQueryType())
@@ -138,6 +146,8 @@ func (r *Request) UnmarshalJSON(b []byte) error {
 func (f Frame) MarshalJSON() ([]byte, error) {
 	out := querysessionv1.SessionFrame_builder{Id: f.ID}
 	switch f.Op {
+	case "timeline":
+		out.Timeline = f.Timeline
 	case "page":
 		kind, err := metadataQueryType(f.Type)
 		if err != nil {
@@ -192,6 +202,8 @@ func (f *Frame) UnmarshalJSON(b []byte) error {
 	}
 	out := Frame{ID: in.GetId()}
 	switch in.WhichPayload() {
+	case querysessionv1.SessionFrame_Timeline_case:
+		out.Op, out.Timeline = "timeline", in.GetTimeline()
 	case querysessionv1.SessionFrame_Page_case:
 		p := in.GetPage()
 		kind, err := metadataQueryName(p.GetQueryType())

@@ -53,6 +53,16 @@ message InvokeStreamResponse {
   repeated int64 attribute_refs = 4;
   // Diagnostics are delivered once, in a separate final message.
   Diagnostics diagnostics = 5;
+  SeriesWindow window = 6;
+}
+
+// Inclusive output timestamps. On ranking_changed, series replaces all prior
+// state (ordered top N with backfill); otherwise merge points by label set.
+message SeriesWindow {
+  int64 start = 1;
+  int64 end = 2;
+  bool ranking_changed = 3;
+  repeated types.v1.Series series = 4;
 }
 
 message InvokeOptions {

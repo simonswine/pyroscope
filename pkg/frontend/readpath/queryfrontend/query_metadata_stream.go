@@ -5,6 +5,12 @@ import (
 	"errors"
 	"net/http"
 
+	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
+	"github.com/grafana/pyroscope/v2/pkg/model/timeseries"
+	"math"
+	"time"
+
 	"github.com/grafana/dskit/tenant"
 	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	"github.com/grafana/pyroscope/v2/pkg/frontend/querysession"
@@ -25,12 +31,59 @@ func (q *QueryFrontend) MetadataWebSocket(w http.ResponseWriter, r *http.Request
 			config = querysession.DefaultConfig()
 		}
 		q.metadataWS, q.metadataWSErr = querysession.New(config, q.streamMetadata)
+		if q.metadataWSErr == nil {
+			q.metadataWS.SelectSeries = q.streamSelectSeries
+		}
 	})
 	if q.metadataWSErr != nil {
 		http.Error(w, "invalid metadata streaming configuration", http.StatusServiceUnavailable)
 		return
 	}
 	q.metadataWS.ServeHTTP(w, r)
+}
+
+func (q *QueryFrontend) streamSelectSeries(ctx context.Context, r *querierv1.SelectSeriesRequest, emit func(*queryv1.SeriesWindow) error) error {
+	tenants, err := tenant.TenantIDs(ctx)
+	if err != nil {
+		return err
+	}
+	empty, err := validation.SanitizeTimeRange(q.limits, tenants, &r.Start, &r.End)
+	if err != nil || empty {
+		return err
+	}
+	if err = timeseries.ValidateStep(r.Step); err != nil {
+		return err
+	}
+	step := time.Duration(r.Step * float64(time.Second)).Milliseconds()
+	if r.Start < math.MinInt64+step {
+		return errors.New("timeline lookback overflows")
+	}
+	selector, err := buildLabelSelectorWithProfileType(r.LabelSelector, r.ProfileTypeID)
+	if err != nil {
+		return err
+	}
+	ts := &queryv1.TimeSeriesQuery{Step: r.Step, GroupBy: r.GroupBy, Limit: r.GetLimit(), ExemplarType: r.ExemplarType}
+	query := &queryv1.Query{QueryType: queryv1.QueryType_QUERY_TIME_SERIES, TimeSeries: ts}
+	if r.ExemplarType == typesv1.ExemplarType_EXEMPLAR_TYPE_INDIVIDUAL {
+		query = &queryv1.Query{QueryType: queryv1.QueryType_QUERY_TIME_SERIES_COMPACT, TimeSeriesCompact: ts}
+	}
+	req := &queryv1.QueryRequest{StartTime: r.Start - step, EndTime: r.End, LabelSelector: selector, Query: []*queryv1.Query{query}}
+	blocks, err := q.QueryMetadata(ctx, req)
+	if err != nil || len(blocks) == 0 {
+		return err
+	}
+	backend, ok := q.querybackend.(interface {
+		InvokeStream(context.Context, *queryv1.InvokeRequest, func(*queryv1.InvokeStreamResponse) error) error
+	})
+	if !ok {
+		return status.Error(codes.Unimplemented, "InvokeStream unavailable")
+	}
+	return backend.InvokeStream(ctx, &queryv1.InvokeRequest{Tenant: tenants, StartTime: req.StartTime, EndTime: req.EndTime, LabelSelector: selector, Query: req.Query, QueryPlan: &queryv1.QueryPlan{Root: &queryv1.QueryNode{Type: queryv1.QueryNode_READ, Blocks: blocks}}, Options: &queryv1.InvokeOptions{SanitizeOnMerge: q.limits.QuerySanitizeOnMerge(tenants[0])}}, func(c *queryv1.InvokeStreamResponse) error {
+		if c.GetQueryType() != query.QueryType || c.GetWindow() == nil {
+			return errors.New("unexpected timeline chunk")
+		}
+		return emit(c.Window)
+	})
 }
 
 // CloseMetadataWebSockets releases frontend-owned state during service shutdown.

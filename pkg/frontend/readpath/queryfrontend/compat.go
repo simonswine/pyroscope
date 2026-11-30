@@ -22,12 +22,16 @@ func (q *QueryFrontend) querySingle(
 	ctx context.Context,
 	req *queryv1.QueryRequest,
 ) (*queryv1.Report, error) {
+	return q.querySingleOrdered(ctx, req, shuffleBlocks)
+}
+
+func (q *QueryFrontend) querySingleOrdered(ctx context.Context, req *queryv1.QueryRequest, order blockOrder) (*queryv1.Report, error) {
 	if len(req.Query) != 1 {
 		// Nil report is a valid response.
 		return nil, nil
 	}
 	t := querybackend.QueryReportType(req.Query[0].QueryType)
-	resp, err := q.Query(ctx, req)
+	resp, err := q.doQuery(ctx, req, order)
 	if err != nil {
 		code, sanitized := http.ClientHTTPStatusAndError(err)
 		return nil, connect.NewError(connectgrpc.HTTPToCode(int32(code)), sanitized)

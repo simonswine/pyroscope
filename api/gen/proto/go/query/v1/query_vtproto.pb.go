@@ -9,9 +9,9 @@ import (
 	binary "encoding/binary"
 	fmt "fmt"
 	v13 "github.com/grafana/pyroscope/api/gen/proto/go/google/v1"
-	v1 "github.com/grafana/pyroscope/api/gen/proto/go/metastore/v1"
+	v11 "github.com/grafana/pyroscope/api/gen/proto/go/metastore/v1"
 	v12 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
-	v11 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
+	v1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
 	protohelpers "github.com/planetscale/vtprotobuf/protohelpers"
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
@@ -107,6 +107,7 @@ func (m *InvokeStreamResponse) CloneVT() *InvokeStreamResponse {
 	r.QueryType = m.QueryType
 	r.AttributeTable = m.AttributeTable.CloneVT()
 	r.Diagnostics = m.Diagnostics.CloneVT()
+	r.Window = m.Window.CloneVT()
 	if rhs := m.Series; rhs != nil {
 		tmpContainer := make([]*MetadataLabelSet, len(rhs))
 		for k, v := range rhs {
@@ -127,6 +128,36 @@ func (m *InvokeStreamResponse) CloneVT() *InvokeStreamResponse {
 }
 
 func (m *InvokeStreamResponse) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *SeriesWindow) CloneVT() *SeriesWindow {
+	if m == nil {
+		return (*SeriesWindow)(nil)
+	}
+	r := new(SeriesWindow)
+	r.Start = m.Start
+	r.End = m.End
+	r.RankingChanged = m.RankingChanged
+	if rhs := m.Series; rhs != nil {
+		tmpContainer := make([]*v1.Series, len(rhs))
+		for k, v := range rhs {
+			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v1.Series }); ok {
+				tmpContainer[k] = vtpb.CloneVT()
+			} else {
+				tmpContainer[k] = proto.Clone(v).(*v1.Series)
+			}
+		}
+		r.Series = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *SeriesWindow) CloneMessageVT() proto.Message {
 	return m.CloneVT()
 }
 
@@ -213,12 +244,12 @@ func (m *QueryNode) CloneVT() *QueryNode {
 		r.Children = tmpContainer
 	}
 	if rhs := m.Blocks; rhs != nil {
-		tmpContainer := make([]*v1.BlockMeta, len(rhs))
+		tmpContainer := make([]*v11.BlockMeta, len(rhs))
 		for k, v := range rhs {
-			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v1.BlockMeta }); ok {
+			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v11.BlockMeta }); ok {
 				tmpContainer[k] = vtpb.CloneVT()
 			} else {
-				tmpContainer[k] = proto.Clone(v).(*v1.BlockMeta)
+				tmpContainer[k] = proto.Clone(v).(*v11.BlockMeta)
 			}
 		}
 		r.Blocks = tmpContainer
@@ -516,12 +547,12 @@ func (m *SeriesLabelsReport) CloneVT() *SeriesLabelsReport {
 	r := new(SeriesLabelsReport)
 	r.Query = m.Query.CloneVT()
 	if rhs := m.SeriesLabels; rhs != nil {
-		tmpContainer := make([]*v11.Labels, len(rhs))
+		tmpContainer := make([]*v1.Labels, len(rhs))
 		for k, v := range rhs {
-			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v11.Labels }); ok {
+			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v1.Labels }); ok {
 				tmpContainer[k] = vtpb.CloneVT()
 			} else {
-				tmpContainer[k] = proto.Clone(v).(*v11.Labels)
+				tmpContainer[k] = proto.Clone(v).(*v1.Labels)
 			}
 		}
 		r.SeriesLabels = tmpContainer
@@ -568,12 +599,12 @@ func (m *TimeSeriesReport) CloneVT() *TimeSeriesReport {
 	r := new(TimeSeriesReport)
 	r.Query = m.Query.CloneVT()
 	if rhs := m.TimeSeries; rhs != nil {
-		tmpContainer := make([]*v11.Series, len(rhs))
+		tmpContainer := make([]*v1.Series, len(rhs))
 		for k, v := range rhs {
-			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v11.Series }); ok {
+			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v1.Series }); ok {
 				tmpContainer[k] = vtpb.CloneVT()
 			} else {
-				tmpContainer[k] = proto.Clone(v).(*v11.Series)
+				tmpContainer[k] = proto.Clone(v).(*v1.Series)
 			}
 		}
 		r.TimeSeries = tmpContainer
@@ -643,12 +674,12 @@ func (m *TimeSeriesAnalysisReport) CloneVT() *TimeSeriesAnalysisReport {
 	r := new(TimeSeriesAnalysisReport)
 	r.Query = m.Query.CloneVT()
 	if rhs := m.TimeSeries; rhs != nil {
-		tmpContainer := make([]*v11.Series, len(rhs))
+		tmpContainer := make([]*v1.Series, len(rhs))
 		for k, v := range rhs {
-			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v11.Series }); ok {
+			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v1.Series }); ok {
 				tmpContainer[k] = vtpb.CloneVT()
 			} else {
-				tmpContainer[k] = proto.Clone(v).(*v11.Series)
+				tmpContainer[k] = proto.Clone(v).(*v1.Series)
 			}
 		}
 		r.TimeSeries = tmpContainer
@@ -688,12 +719,10 @@ func (m *TreeQuery) CloneVT() *TreeQuery {
 		r.SpanSelector = tmpContainer
 	}
 	if rhs := m.StackTraceSelector; rhs != nil {
-		if vtpb, ok := interface{}(rhs).(interface {
-			CloneVT() *v11.StackTraceSelector
-		}); ok {
+		if vtpb, ok := interface{}(rhs).(interface{ CloneVT() *v1.StackTraceSelector }); ok {
 			r.StackTraceSelector = vtpb.CloneVT()
 		} else {
-			r.StackTraceSelector = proto.Clone(rhs).(*v11.StackTraceSelector)
+			r.StackTraceSelector = proto.Clone(rhs).(*v1.StackTraceSelector)
 		}
 	}
 	if rhs := m.ProfileIdSelector; rhs != nil {
@@ -867,12 +896,12 @@ func (m *ProfilePresenceEntry) CloneVT() *ProfilePresenceEntry {
 	r.ProfileId = m.ProfileId
 	r.Timestamp = m.Timestamp
 	if rhs := m.Labels; rhs != nil {
-		tmpContainer := make([]*v11.LabelPair, len(rhs))
+		tmpContainer := make([]*v1.LabelPair, len(rhs))
 		for k, v := range rhs {
-			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v11.LabelPair }); ok {
+			if vtpb, ok := interface{}(v).(interface{ CloneVT() *v1.LabelPair }); ok {
 				tmpContainer[k] = vtpb.CloneVT()
 			} else {
-				tmpContainer[k] = proto.Clone(v).(*v11.LabelPair)
+				tmpContainer[k] = proto.Clone(v).(*v1.LabelPair)
 			}
 		}
 		r.Labels = tmpContainer
@@ -895,12 +924,10 @@ func (m *PprofQuery) CloneVT() *PprofQuery {
 	r := new(PprofQuery)
 	r.MaxNodes = m.MaxNodes
 	if rhs := m.StackTraceSelector; rhs != nil {
-		if vtpb, ok := interface{}(rhs).(interface {
-			CloneVT() *v11.StackTraceSelector
-		}); ok {
+		if vtpb, ok := interface{}(rhs).(interface{ CloneVT() *v1.StackTraceSelector }); ok {
 			r.StackTraceSelector = vtpb.CloneVT()
 		} else {
-			r.StackTraceSelector = proto.Clone(rhs).(*v11.StackTraceSelector)
+			r.StackTraceSelector = proto.Clone(rhs).(*v1.StackTraceSelector)
 		}
 	}
 	if rhs := m.ProfileIdSelector; rhs != nil {
@@ -1334,11 +1361,60 @@ func (this *InvokeStreamResponse) EqualVT(that *InvokeStreamResponse) bool {
 	if !this.Diagnostics.EqualVT(that.Diagnostics) {
 		return false
 	}
+	if !this.Window.EqualVT(that.Window) {
+		return false
+	}
 	return string(this.unknownFields) == string(that.unknownFields)
 }
 
 func (this *InvokeStreamResponse) EqualMessageVT(thatMsg proto.Message) bool {
 	that, ok := thatMsg.(*InvokeStreamResponse)
+	if !ok {
+		return false
+	}
+	return this.EqualVT(that)
+}
+func (this *SeriesWindow) EqualVT(that *SeriesWindow) bool {
+	if this == that {
+		return true
+	} else if this == nil || that == nil {
+		return false
+	}
+	if this.Start != that.Start {
+		return false
+	}
+	if this.End != that.End {
+		return false
+	}
+	if this.RankingChanged != that.RankingChanged {
+		return false
+	}
+	if len(this.Series) != len(that.Series) {
+		return false
+	}
+	for i, vx := range this.Series {
+		vy := that.Series[i]
+		if p, q := vx, vy; p != q {
+			if p == nil {
+				p = &v1.Series{}
+			}
+			if q == nil {
+				q = &v1.Series{}
+			}
+			if equal, ok := interface{}(p).(interface{ EqualVT(*v1.Series) bool }); ok {
+				if !equal.EqualVT(q) {
+					return false
+				}
+			} else if !proto.Equal(p, q) {
+				return false
+			}
+		}
+	}
+	return string(this.unknownFields) == string(that.unknownFields)
+}
+
+func (this *SeriesWindow) EqualMessageVT(thatMsg proto.Message) bool {
+	that, ok := thatMsg.(*SeriesWindow)
 	if !ok {
 		return false
 	}
@@ -1478,12 +1554,12 @@ func (this *QueryNode) EqualVT(that *QueryNode) bool {
 		vy := that.Blocks[i]
 		if p, q := vx, vy; p != q {
 			if p == nil {
-				p = &v1.BlockMeta{}
+				p = &v11.BlockMeta{}
 			}
 			if q == nil {
-				q = &v1.BlockMeta{}
+				q = &v11.BlockMeta{}
 			}
-			if equal, ok := interface{}(p).(interface{ EqualVT(*v1.BlockMeta) bool }); ok {
+			if equal, ok := interface{}(p).(interface{ EqualVT(*v11.BlockMeta) bool }); ok {
 				if !equal.EqualVT(q) {
 					return false
 				}
@@ -1929,12 +2005,12 @@ func (this *SeriesLabelsReport) EqualVT(that *SeriesLabelsReport) bool {
 		vy := that.SeriesLabels[i]
 		if p, q := vx, vy; p != q {
 			if p == nil {
-				p = &v11.Labels{}
+				p = &v1.Labels{}
 			}
 			if q == nil {
-				q = &v11.Labels{}
+				q = &v1.Labels{}
 			}
-			if equal, ok := interface{}(p).(interface{ EqualVT(*v11.Labels) bool }); ok {
+			if equal, ok := interface{}(p).(interface{ EqualVT(*v1.Labels) bool }); ok {
 				if !equal.EqualVT(q) {
 					return false
 				}
@@ -2003,12 +2079,12 @@ func (this *TimeSeriesReport) EqualVT(that *TimeSeriesReport) bool {
 		vy := that.TimeSeries[i]
 		if p, q := vx, vy; p != q {
 			if p == nil {
-				p = &v11.Series{}
+				p = &v1.Series{}
 			}
 			if q == nil {
-				q = &v11.Series{}
+				q = &v1.Series{}
 			}
-			if equal, ok := interface{}(p).(interface{ EqualVT(*v11.Series) bool }); ok {
+			if equal, ok := interface{}(p).(interface{ EqualVT(*v1.Series) bool }); ok {
 				if !equal.EqualVT(q) {
 					return false
 				}
@@ -2114,12 +2190,12 @@ func (this *TimeSeriesAnalysisReport) EqualVT(that *TimeSeriesAnalysisReport) bo
 		vy := that.TimeSeries[i]
 		if p, q := vx, vy; p != q {
 			if p == nil {
-				p = &v11.Series{}
+				p = &v1.Series{}
 			}
 			if q == nil {
-				q = &v11.Series{}
+				q = &v1.Series{}
 			}
-			if equal, ok := interface{}(p).(interface{ EqualVT(*v11.Series) bool }); ok {
+			if equal, ok := interface{}(p).(interface{ EqualVT(*v1.Series) bool }); ok {
 				if !equal.EqualVT(q) {
 					return false
 				}
@@ -2180,7 +2256,7 @@ func (this *TreeQuery) EqualVT(that *TreeQuery) bool {
 		}
 	}
 	if equal, ok := interface{}(this.StackTraceSelector).(interface {
-		EqualVT(*v11.StackTraceSelector) bool
+		EqualVT(*v1.StackTraceSelector) bool
 	}); ok {
 		if !equal.EqualVT(that.StackTraceSelector) {
 			return false
@@ -2445,12 +2521,12 @@ func (this *ProfilePresenceEntry) EqualVT(that *ProfilePresenceEntry) bool {
 		vy := that.Labels[i]
 		if p, q := vx, vy; p != q {
 			if p == nil {
-				p = &v11.LabelPair{}
+				p = &v1.LabelPair{}
 			}
 			if q == nil {
-				q = &v11.LabelPair{}
+				q = &v1.LabelPair{}
 			}
-			if equal, ok := interface{}(p).(interface{ EqualVT(*v11.LabelPair) bool }); ok {
+			if equal, ok := interface{}(p).(interface{ EqualVT(*v1.LabelPair) bool }); ok {
 				if !equal.EqualVT(q) {
 					return false
 				}
@@ -2482,7 +2558,7 @@ func (this *PprofQuery) EqualVT(that *PprofQuery) bool {
 		return false
 	}
 	if equal, ok := interface{}(this.StackTraceSelector).(interface {
-		EqualVT(*v11.StackTraceSelector) bool
+		EqualVT(*v1.StackTraceSelector) bool
 	}); ok {
 		if !equal.EqualVT(that.StackTraceSelector) {
 			return false
@@ -3346,6 +3422,16 @@ func (m *InvokeStreamResponse) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if m.Window != nil {
+		size, err := m.Window.MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x32
+	}
 	if m.Diagnostics != nil {
 		size, err := m.Diagnostics.MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
@@ -3401,6 +3487,83 @@ func (m *InvokeStreamResponse) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 	}
 	if m.QueryType != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.QueryType))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *SeriesWindow) MarshalVT() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *SeriesWindow) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *SeriesWindow) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.Series) > 0 {
+		for iNdEx := len(m.Series) - 1; iNdEx >= 0; iNdEx-- {
+			if vtmsg, ok := interface{}(m.Series[iNdEx]).(interface {
+				MarshalToSizedBufferVT([]byte) (int, error)
+			}); ok {
+				size, err := vtmsg.MarshalToSizedBufferVT(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			} else {
+				encoded, err := proto.Marshal(m.Series[iNdEx])
+				if err != nil {
+					return 0, err
+				}
+				i -= len(encoded)
+				copy(dAtA[i:], encoded)
+				i = protohelpers.EncodeVarint(dAtA, i, uint64(len(encoded)))
+			}
+			i--
+			dAtA[i] = 0x22
+		}
+	}
+	if m.RankingChanged {
+		i--
+		if m.RankingChanged {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x18
+	}
+	if m.End != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.End))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.Start != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Start))
 		i--
 		dAtA[i] = 0x8
 	}
@@ -6283,6 +6446,41 @@ func (m *InvokeStreamResponse) SizeVT() (n int) {
 		l = m.Diagnostics.SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
+	if m.Window != nil {
+		l = m.Window.SizeVT()
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *SeriesWindow) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Start != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.Start))
+	}
+	if m.End != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.End))
+	}
+	if m.RankingChanged {
+		n += 2
+	}
+	if len(m.Series) > 0 {
+		for _, e := range m.Series {
+			if size, ok := interface{}(e).(interface {
+				SizeVT() int
+			}); ok {
+				l = size.SizeVT()
+			} else {
+				l = proto.Size(e)
+			}
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -7994,6 +8192,193 @@ func (m *InvokeStreamResponse) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Window", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Window == nil {
+				m.Window = &SeriesWindow{}
+			}
+			if err := m.Window.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *SeriesWindow) UnmarshalVT(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return protohelpers.ErrIntOverflow
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: SeriesWindow: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: SeriesWindow: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Start", wireType)
+			}
+			m.Start = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Start |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field End", wireType)
+			}
+			m.End = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.End |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RankingChanged", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.RankingChanged = bool(v != 0)
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Series", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Series = append(m.Series, &v1.Series{})
+			if unmarshal, ok := interface{}(m.Series[len(m.Series)-1]).(interface {
+				UnmarshalVT([]byte) error
+			}); ok {
+				if err := unmarshal.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+					return err
+				}
+			} else {
+				if err := proto.Unmarshal(dAtA[iNdEx:postIndex], m.Series[len(m.Series)-1]); err != nil {
+					return err
+				}
+			}
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -8584,7 +8969,7 @@ func (m *QueryNode) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Blocks = append(m.Blocks, &v1.BlockMeta{})
+			m.Blocks = append(m.Blocks, &v11.BlockMeta{})
 			if unmarshal, ok := interface{}(m.Blocks[len(m.Blocks)-1]).(interface {
 				UnmarshalVT([]byte) error
 			}); ok {
@@ -10910,7 +11295,7 @@ func (m *SeriesLabelsReport) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.SeriesLabels = append(m.SeriesLabels, &v11.Labels{})
+			m.SeriesLabels = append(m.SeriesLabels, &v1.Labels{})
 			if unmarshal, ok := interface{}(m.SeriesLabels[len(m.SeriesLabels)-1]).(interface {
 				UnmarshalVT([]byte) error
 			}); ok {
@@ -11050,7 +11435,7 @@ func (m *TimeSeriesQuery) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.ExemplarType |= v11.ExemplarType(b&0x7F) << shift
+				m.ExemplarType |= v1.ExemplarType(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -11171,7 +11556,7 @@ func (m *TimeSeriesReport) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.TimeSeries = append(m.TimeSeries, &v11.Series{})
+			m.TimeSeries = append(m.TimeSeries, &v1.Series{})
 			if unmarshal, ok := interface{}(m.TimeSeries[len(m.TimeSeries)-1]).(interface {
 				UnmarshalVT([]byte) error
 			}); ok {
@@ -11601,7 +11986,7 @@ func (m *TimeSeriesAnalysisReport) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.TimeSeries = append(m.TimeSeries, &v11.Series{})
+			m.TimeSeries = append(m.TimeSeries, &v1.Series{})
 			if unmarshal, ok := interface{}(m.TimeSeries[len(m.TimeSeries)-1]).(interface {
 				UnmarshalVT([]byte) error
 			}); ok {
@@ -11788,7 +12173,7 @@ func (m *TreeQuery) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.StackTraceSelector == nil {
-				m.StackTraceSelector = &v11.StackTraceSelector{}
+				m.StackTraceSelector = &v1.StackTraceSelector{}
 			}
 			if unmarshal, ok := interface{}(m.StackTraceSelector).(interface {
 				UnmarshalVT([]byte) error
@@ -12872,7 +13257,7 @@ func (m *ProfilePresenceEntry) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Labels = append(m.Labels, &v11.LabelPair{})
+			m.Labels = append(m.Labels, &v1.LabelPair{})
 			if unmarshal, ok := interface{}(m.Labels[len(m.Labels)-1]).(interface {
 				UnmarshalVT([]byte) error
 			}); ok {
@@ -13004,7 +13389,7 @@ func (m *PprofQuery) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.StackTraceSelector == nil {
-				m.StackTraceSelector = &v11.StackTraceSelector{}
+				m.StackTraceSelector = &v1.StackTraceSelector{}
 			}
 			if unmarshal, ok := interface{}(m.StackTraceSelector).(interface {
 				UnmarshalVT([]byte) error
@@ -13381,7 +13766,7 @@ func (m *HeatmapQuery) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.ExemplarType |= v11.ExemplarType(b&0x7F) << shift
+				m.ExemplarType |= v1.ExemplarType(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}

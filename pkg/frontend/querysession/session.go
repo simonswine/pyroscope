@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	"slices"
 	"strings"
 	"sync"
@@ -50,6 +52,8 @@ func (c Config) Validate() error {
 }
 
 type Handler struct {
+	// SelectSeries is configured before serving requests.
+	SelectSeries   func(context.Context, *querierv1.SelectSeriesRequest, func(*queryv1.SeriesWindow) error) error
 	config         Config
 	stream         Stream
 	mu             sync.Mutex

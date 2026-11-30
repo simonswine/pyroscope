@@ -2,6 +2,9 @@ syntax = "proto3";
 
 package querysession.v1;
 
+import "query/v1/query.proto";
+import "querier/v1/querier.proto";
+
 // Keep the public query-session protocol independent of backend Invoke messages.
 enum QueryType {
   QUERY_UNSPECIFIED = 0;
@@ -20,6 +23,7 @@ message SessionRequest {
     SessionNext next = 3;
     SessionCancel cancel = 4;
     SessionResetRequest reset_string_table = 5;
+    querier.v1.SelectSeriesRequest select_series = 6;
   }
 }
 
@@ -56,6 +60,8 @@ message SessionFrame {
     SessionComplete complete = 3;
     SessionError error = 4;
     SessionTableReset table_reset = 5;
+    // A completed window from the backend stream.
+    query.v1.SeriesWindow timeline = 6;
   }
 }
 

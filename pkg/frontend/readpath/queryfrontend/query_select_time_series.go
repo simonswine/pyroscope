@@ -68,10 +68,8 @@ func (q *QueryFrontend) SelectSeries(
 }
 
 func (q *QueryFrontend) queryStandard(ctx context.Context, start, end int64, labelSelector string, req *querierv1.SelectSeriesRequest) ([]*typesv1.Series, error) {
-	report, err := q.querySingle(ctx, &queryv1.QueryRequest{
-		StartTime:     start,
-		EndTime:       end,
-		LabelSelector: labelSelector,
+	report, err := q.querySingleOrdered(ctx, &queryv1.QueryRequest{
+		StartTime: start, EndTime: end, LabelSelector: labelSelector,
 		Query: []*queryv1.Query{{
 			QueryType: queryv1.QueryType_QUERY_TIME_SERIES,
 			TimeSeries: &queryv1.TimeSeriesQuery{
@@ -81,7 +79,7 @@ func (q *QueryFrontend) queryStandard(ctx context.Context, start, end int64, lab
 				ExemplarType: req.GetExemplarType(),
 			},
 		}},
-	})
+	}, orderBlocksByTime)
 	if err != nil {
 		return nil, err
 	}
@@ -96,10 +94,8 @@ func (q *QueryFrontend) queryStandard(ctx context.Context, start, end int64, lab
 // The legacy queryStandard path is used for all other time series queries.
 // TODO: Migrate all queries to use queryCompact and remove queryStandard.
 func (q *QueryFrontend) queryCompact(ctx context.Context, start, end int64, labelSelector string, req *querierv1.SelectSeriesRequest) ([]*typesv1.Series, error) {
-	report, err := q.querySingle(ctx, &queryv1.QueryRequest{
-		StartTime:     start,
-		EndTime:       end,
-		LabelSelector: labelSelector,
+	report, err := q.querySingleOrdered(ctx, &queryv1.QueryRequest{
+		StartTime: start, EndTime: end, LabelSelector: labelSelector,
 		Query: []*queryv1.Query{{
 			QueryType: queryv1.QueryType_QUERY_TIME_SERIES_COMPACT,
 			TimeSeriesCompact: &queryv1.TimeSeriesQuery{
@@ -109,7 +105,7 @@ func (q *QueryFrontend) queryCompact(ctx context.Context, start, end int64, labe
 				ExemplarType: req.GetExemplarType(),
 			},
 		}},
-	})
+	}, orderBlocksByTime)
 	if err != nil {
 		return nil, err
 	}
