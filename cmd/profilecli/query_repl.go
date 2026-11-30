@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -109,9 +110,12 @@ func (c *phlareClient) dialQuerySession(ctx context.Context) (*websocket.Conn, e
 	dialer.Proxy = t.Proxy
 	dialer.NetDialContext = t.DialContext
 	dialer.NetDialTLSContext = t.DialTLSContext
+	dialer.TLSClientConfig = &tls.Config{}
 	if t.TLSClientConfig != nil {
 		dialer.TLSClientConfig = t.TLSClientConfig.Clone()
 	}
+	// Gorilla uses an HTTP/1.1 upgrade, not RFC 8441 extended CONNECT.
+	dialer.TLSClientConfig.NextProtos = []string{"http/1.1"}
 	conn, resp, err := dialer.DialContext(ctx, target, req.Header)
 	if err != nil {
 		if resp != nil {
