@@ -9,13 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
-	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
 	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 	"github.com/grafana/pyroscope/v2/pkg/util"
@@ -30,6 +30,8 @@ type Stream func(context.Context, Request, func(metadatastream.Element) error) e
 
 type Config struct {
 	TTL                  time.Duration `yaml:"session_ttl"`
+	FirstFlushDelay      time.Duration `yaml:"first_flush_delay"`
+	FlushInterval        time.Duration `yaml:"flush_interval"`
 	MaxFrameBytes        int           `yaml:"max_frame_bytes"`
 	MaxTenantBytes       int64         `yaml:"max_tenant_bytes"`
 	MaxProcessBytes      int64         `yaml:"max_process_bytes"`
@@ -42,10 +44,23 @@ type Config struct {
 }
 
 func DefaultConfig() Config {
-	return Config{TTL: 5 * time.Minute, MaxFrameBytes: 4 << 20, MaxTenantBytes: 64 << 20, MaxProcessBytes: 256 << 20, MaxDictionaryBytes: 16 << 20, MaxDictionaryEntries: 100000, MaxActiveRequests: 8, MaxTenantSessions: 16, MaxSessions: 256, MaxConnections: 256}
+	return Config{
+		TTL:                  5 * time.Minute,
+		FirstFlushDelay:      250 * time.Millisecond,
+		FlushInterval:        time.Second,
+		MaxFrameBytes:        4 << 20,
+		MaxTenantBytes:       64 << 20,
+		MaxProcessBytes:      256 << 20,
+		MaxDictionaryBytes:   16 << 20,
+		MaxDictionaryEntries: 100000,
+		MaxActiveRequests:    8,
+		MaxTenantSessions:    16,
+		MaxSessions:          256,
+		MaxConnections:       256,
+	}
 }
 func (c Config) Validate() error {
-	if c.TTL <= 0 || c.MaxFrameBytes < 4096 || c.MaxTenantBytes <= 0 || c.MaxProcessBytes < c.MaxTenantBytes || c.MaxDictionaryBytes <= 0 || c.MaxDictionaryEntries <= 0 || c.MaxActiveRequests <= 0 || c.MaxTenantSessions <= 0 || c.MaxSessions < c.MaxTenantSessions || c.MaxConnections <= 0 {
+	if c.TTL <= 0 || c.FirstFlushDelay < 0 || c.FlushInterval < 0 || c.MaxFrameBytes < 4096 || c.MaxTenantBytes <= 0 || c.MaxProcessBytes < c.MaxTenantBytes || c.MaxDictionaryBytes <= 0 || c.MaxDictionaryEntries <= 0 || c.MaxActiveRequests <= 0 || c.MaxTenantSessions <= 0 || c.MaxSessions < c.MaxTenantSessions || c.MaxConnections <= 0 {
 		return errors.New("invalid metadata WebSocket limits")
 	}
 	return nil
@@ -107,7 +122,7 @@ type page struct {
 }
 type cursor struct {
 	session *session
-	page    *page
+	batches []*page
 }
 type session struct {
 	mu           sync.Mutex // serializes cursor generation and replays
@@ -119,6 +134,7 @@ type session struct {
 	results      chan result
 	seen         map[string]struct{}
 	pending      metadatastream.Element
+	emitted      bool
 	tokens       []string
 	charged      int64 // protected by owner.mu
 	terminal     error
@@ -305,7 +321,7 @@ func elementBytes(e metadatastream.Element) int64 {
 // Upper bound for page wire cost without knowing the connection dictionary:
 // every string is new and every reference occupies 20 decimal digits. Include
 // JSON escaping by using the same encoder as the wire representation.
-func elementWireBytes(kind string, e metadatastream.Element) int {
+func elementWireBytes(e metadatastream.Element) int {
 	n := 64
 	for _, p := range e {
 		a, _ := json.Marshal(p.Name)
@@ -331,32 +347,108 @@ func compare(kind string, a, b metadatastream.Element) int {
 	}
 	return len(a) - len(b)
 }
-func (c *cursor) get(ctx context.Context, size int) (*page, error) {
+func (s *session) flushDelay() time.Duration {
+	if !s.emitted {
+		return s.owner.config.FirstFlushDelay
+	}
+	return s.owner.config.FlushInterval
+}
+
+func (c *cursor) stream(ctx context.Context, size int, emit func(*page) error) error {
 	s := c.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if size != 0 && size != s.size {
-		return nil, errors.New("page_size is fixed for the query")
+		return errors.New("page_size is fixed for the query")
 	}
 	s.owner.mu.Lock()
 	expired := s.expired
 	s.owner.mu.Unlock()
 	if expired {
-		return nil, ErrCursor
+		return ErrCursor
 	}
-	if c.page != nil {
-		return c.page, nil
+	if len(c.batches) > 0 {
+		for _, p := range c.batches {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := emit(p); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	if s.terminal != nil {
-		return nil, s.terminal
+		return s.terminal
 	}
-	p := &page{elements: make([]metadatastream.Element, 0, s.size)}
+
+	var batches []*page
+	var current []metadatastream.Element
+	totalElements := 0
 	wireBytes := 1024 // envelope, bounded request ID, cursor and dictionary start
-	for len(p.elements) < s.size {
+	var timer *time.Timer
+	var flushCh <-chan time.Time
+	stopTimer := func() {
+		if timer != nil {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer = nil
+		}
+		flushCh = nil
+	}
+	defer stopTimer()
+
+	startTimer := func() {
+		if flushCh != nil {
+			return
+		}
+		delay := s.flushDelay()
+		if delay <= 0 {
+			return
+		}
+		timer = time.NewTimer(delay)
+		flushCh = timer.C
+	}
+
+	flushBatch := func(final, exhausted bool) error {
+		stopTimer()
+		p := &page{elements: current, exhausted: exhausted}
+		current = nil
+		wireBytes = 1024
+		slices.SortFunc(p.elements, func(a, b metadatastream.Element) int { return compare(s.kind, a, b) })
+		if final && !exhausted {
+			if err := s.charge(256); err != nil {
+				s.terminal = err
+				s.cancel()
+				return err
+			}
+			h := s.owner
+			h.mu.Lock()
+			if s.expired {
+				h.mu.Unlock()
+				return ErrCursor
+			}
+			p.next = token()
+			s.tokens = append(s.tokens, p.next)
+			h.cursors[p.next] = &cursor{session: s}
+			h.mu.Unlock()
+		}
+		if len(p.elements) > 0 {
+			s.emitted = true
+		}
+		batches = append(batches, p)
+		return emit(p)
+	}
+
+	for totalElements < s.size {
 		if err := ctx.Err(); err != nil {
 			s.cancel()
 			s.terminal = err
-			return nil, err
+			return err
 		}
 		e := s.pending
 		s.pending = nil
@@ -364,23 +456,34 @@ func (c *cursor) get(ctx context.Context, size int) (*page, error) {
 			var r result
 			select {
 			case r = <-s.results:
+			case <-flushCh:
+				if err := flushBatch(false, false); err != nil {
+					s.cancel()
+					s.terminal = err
+					return err
+				}
+				continue
 			case <-ctx.Done():
 				s.cancel()
 				s.terminal = ctx.Err()
-				return nil, s.terminal
+				return s.terminal
 			case <-s.ctx.Done():
 				s.terminal = s.ctx.Err()
-				return nil, s.terminal
+				return s.terminal
 			}
 			if r.done {
 				if r.err != nil {
 					s.terminal = r.err
 					s.cancel()
-					return nil, r.err
+					return r.err
 				}
-				p.exhausted = true
 				s.cancel()
-				break
+				if err := flushBatch(true, true); err != nil {
+					s.terminal = err
+					return err
+				}
+				c.batches = batches
+				return nil
 			}
 			var key string
 			var err error
@@ -388,7 +491,7 @@ func (c *cursor) get(ctx context.Context, size int) (*page, error) {
 			if err != nil {
 				s.terminal = err
 				s.cancel()
-				return nil, err
+				return err
 			}
 			if _, exists := s.seen[key]; exists {
 				continue
@@ -398,41 +501,75 @@ func (c *cursor) get(ctx context.Context, size int) (*page, error) {
 			if err = s.charge(elementBytes(e) + int64(len(key)+64)); err != nil {
 				s.terminal = err
 				s.cancel()
-				return nil, err
+				return err
 			}
 			s.seen[key] = struct{}{}
 		}
-		n := elementWireBytes(s.kind, e)
+		n := elementWireBytes(e)
 		if wireBytes+n > s.owner.config.MaxFrameBytes {
-			if len(p.elements) == 0 {
+			if len(current) == 0 {
 				s.terminal = ErrLimit
 				s.cancel()
-				return nil, ErrLimit
+				return ErrLimit
 			}
 			s.pending = e
-			break
+			if err := flushBatch(true, false); err != nil {
+				s.cancel()
+				s.terminal = err
+				return err
+			}
+			c.batches = batches
+			return nil
 		}
 		wireBytes += n
-		p.elements = append(p.elements, e)
-	}
-	slices.SortFunc(p.elements, func(a, b metadatastream.Element) int { return compare(s.kind, a, b) })
-	if !p.exhausted {
-		if err := s.charge(256); err != nil {
-			s.terminal = err
-			s.cancel()
-			return nil, err
+		current = append(current, e)
+		totalElements++
+		if totalElements == s.size {
+			break
 		}
-		h := s.owner
-		h.mu.Lock()
-		if s.expired {
-			h.mu.Unlock()
-			return nil, ErrCursor
+		if len(current) == 1 {
+			if s.flushDelay() <= 0 {
+				if err := flushBatch(false, false); err != nil {
+					s.cancel()
+					s.terminal = err
+					return err
+				}
+			} else {
+				startTimer()
+			}
 		}
-		p.next = token()
-		s.tokens = append(s.tokens, p.next)
-		h.cursors[p.next] = &cursor{session: s}
-		h.mu.Unlock()
 	}
-	c.page = p
-	return p, nil
+	if err := flushBatch(true, false); err != nil {
+		s.cancel()
+		s.terminal = err
+		return err
+	}
+	c.batches = batches
+	return nil
+}
+
+func (c *cursor) get(ctx context.Context, size int) (*page, error) {
+	var out *page
+	var count int
+	err := c.stream(ctx, size, func(p *page) error {
+		count++
+		if count == 1 {
+			out = p
+			return nil
+		}
+		if count == 2 {
+			out = &page{elements: slices.Clone(out.elements)}
+		}
+		out.elements = append(out.elements, p.elements...)
+		out.next = p.next
+		out.exhausted = p.exhausted
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if count > 1 {
+		slices.SortFunc(out.elements, func(a, b metadatastream.Element) int { return compare(c.session.kind, a, b) })
+	}
+	return out, nil
 }

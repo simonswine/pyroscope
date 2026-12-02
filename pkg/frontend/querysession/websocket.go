@@ -3,13 +3,14 @@ package querysession
 import (
 	"context"
 	"errors"
-	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/grafana/dskit/tenant"
+
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 )
 
 // Internal aliases keep the transport implementation concise.
@@ -212,10 +213,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("unsupported operation")
 			}
 			if err == nil && cursor != nil {
-				var p *page
-				p, err = cursor.get(taskCtx, req.PageSize)
+				var exhausted bool
+				err = cursor.stream(taskCtx, req.PageSize, func(p *page) error {
+					exhausted = p.exhausted
+					return c.writePage(req.ID, cursor.session.kind, p)
+				})
 				if err == nil {
-					err = c.writePage(req.ID, cursor.session.kind, p)
+					err = c.write(frame{ID: req.ID, Op: "complete", QueryComplete: exhausted})
 				}
 			}
 			if err != nil {
@@ -349,5 +353,5 @@ func (c *connection) writePage(id, kind string, p *page) error {
 		c.strings[s] = id
 	}
 	c.dictionaryBytes += addedBytes
-	return c.writeLocked(frame{ID: id, Op: "complete", QueryComplete: p.exhausted})
+	return nil
 }

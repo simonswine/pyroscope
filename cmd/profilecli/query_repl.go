@@ -19,6 +19,7 @@ import (
 	"unicode"
 
 	"github.com/gorilla/websocket"
+
 	"github.com/grafana/pyroscope/v2/pkg/frontend/querysession"
 	phlaremodel "github.com/grafana/pyroscope/v2/pkg/model"
 	"github.com/grafana/pyroscope/v2/pkg/operations"
@@ -139,6 +140,7 @@ type replPending struct {
 	query     *replQuery
 	cancel    bool
 	page      bool
+	elements  int
 	reset     bool
 	resetSeen bool
 }
@@ -380,13 +382,20 @@ func (s *replState) accept(f querysession.Frame) (string, error) {
 		}
 		return fmt.Sprintf("[%s] page complete; next %s (results provisional)", f.ID, q.id), nil
 	case "page":
-		if pending.cancel || pending.reset || pending.page || f.Type != q.kind {
+		if pending.cancel || pending.reset || (pending.page && q.next != "") || f.Type != q.kind {
 			return "", errors.New("protocol: unexpected page")
 		}
 		if f.TableEpoch != s.tableEpoch {
 			return "", errors.New("protocol: page uses stale or unknown string-table epoch")
 		}
 		if len(f.Series) > 10000 || len(f.Refs) > 10000 || len(f.NextToken) > 1024 {
+			return "", errors.New("protocol: oversized page")
+		}
+		count := len(f.Refs)
+		if q.kind == "Series" {
+			count = len(f.Series)
+		}
+		if pending.elements+count > 10000 {
 			return "", errors.New("protocol: oversized page")
 		}
 		if f.Strings == nil || f.Strings.Start != len(s.table) {
@@ -408,12 +417,10 @@ func (s *replState) accept(f querysession.Frame) (string, error) {
 			return s.table[id], nil
 		}
 		var b strings.Builder
-		count := 0
 		if q.kind == "Series" {
 			if len(f.Refs) > 0 {
 				return "", errors.New("protocol: string refs in Series page")
 			}
-			count = len(f.Series)
 			for _, set := range f.Series {
 				fmt.Fprintf(&b, "[%s] {", f.ID)
 				for i, pair := range set {
@@ -442,7 +449,6 @@ func (s *replState) accept(f querysession.Frame) (string, error) {
 			if len(f.Series) > 0 {
 				return "", errors.New("protocol: Series in string page")
 			}
-			count = len(f.Refs)
 			for _, ref := range f.Refs {
 				v, err := resolve(ref)
 				if err != nil {
@@ -457,6 +463,10 @@ func (s *replState) accept(f querysession.Frame) (string, error) {
 		}
 		q.next = f.NextToken
 		pending.page = true
+		pending.elements += count
+		if count == 0 && b.Len() == 0 && pending.elements > 0 {
+			return "", nil
+		}
 		fmt.Fprintf(&b, "[%s] %d elements", f.ID, count)
 		return b.String(), nil
 	default:

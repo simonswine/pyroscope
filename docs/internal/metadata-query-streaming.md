@@ -125,8 +125,12 @@ not to whichever query first happened to introduce the string alone.
 
 ## Pagination sessions
 
-Consume backend results incrementally, deduplicating until the first page is
-filled or the stream ends. Sort that page and return it without waiting for the
+Consume backend results incrementally, deduplicating until the page element/byte
+bound is reached, a latency flush timer fires, or the stream ends. Flush the
+initial partial batch within 250 ms of the first available result, and flush
+subsequent pending batches every 1,000 ms while a page request is still filling,
+emitting a single terminal `complete` frame once the page limit or stream end is
+reached. Sort each flushed batch and return it without waiting for the
 complete result. Continue the same process for subsequent pages, retaining an
 exact seen set across pages so an element is never returned twice.
 
@@ -193,12 +197,12 @@ exceed the bound; reject an individually oversized element. Avoid reserializing
 the entire growing chunk for every element: maintain incremental size accounting
 and verify the completed response with protobuf size calculation.
 
-All remote backend aggregation hops must use InvokeStream. Leaves can initially
-materialize their local result, but must encode bounded chunks before transport.
-Merge nodes forward independently decodable child chunks with bounded concurrent
-fan-out, without materializing a globally merged result. Cross-child deduplication
-is performed in the frontend session. A streaming wrapper around unary remote
-Invoke is insufficient:
+All remote backend aggregation hops must use InvokeStream. Leaf block readers emit
+bounded chunks incrementally as datasets finish reading rather than waiting for all
+blocks in the leaf to complete. Merge nodes forward independently decodable child
+chunks with bounded concurrent fan-out, without materializing a globally merged
+result. Cross-child deduplication is performed in the frontend session. A streaming
+wrapper around unary remote Invoke is insufficient:
 it preserves the existing oversized child-RPC failure.
 
 Carry diagnostics/statistics once per invocation, not once per data chunk, and
@@ -255,6 +259,7 @@ for correctness.
 Flags use `query-frontend.metadata-streaming.*`; YAML uses `frontend.metadata_streaming`.
 
 - Session TTL and connection read-idle timeout: 5 minutes.
+- Latency batch flushing: 250 ms after first result, then every 1,000 ms while results are pending.
 - JSON frame cap: 4 MiB; inbound request cap: 64 KiB; write timeout: 10 seconds.
 - Active page requests per connection: 8.
 - Sessions per tenant/process: 16 / 256; connections per process: 256.
@@ -272,8 +277,8 @@ Frontend shutdown explicitly closes hijacked sockets and expires sessions.
 
 The initial endpoint applies legacy label-name filtering. UTF-8 capability
 negotiation and legacy metadata-only profile-type compatibility optimizations are
-not implemented here. Leaf block readers still materialize their local results;
-remote aggregation and frontend pagination are incremental.
+not implemented here. Leaf block readers stream per-dataset metadata chunks as
+datasets complete; remote aggregation and frontend pagination are incremental.
 
 ## profilecli REPL
 

@@ -30,6 +30,7 @@ import (
 	"github.com/grafana/pyroscope/v2/pkg/objstore"
 	"github.com/grafana/pyroscope/v2/pkg/objstore/providers/memory"
 	"github.com/grafana/pyroscope/v2/pkg/pprof"
+	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 	"github.com/grafana/pyroscope/v2/pkg/querybackend/queryplan"
 	"github.com/grafana/pyroscope/v2/pkg/test"
 	"github.com/grafana/pyroscope/v2/pkg/validation"
@@ -261,6 +262,71 @@ func (s *testSuite) Test_SeriesLabels() {
 	s.Require().NoError(err)
 	actual, _ := json.Marshal(resp.Reports[0].SeriesLabels)
 	s.Assert().JSONEq(string(expected), string(actual))
+}
+
+func (s *testSuite) Test_InvokeStream_Metadata() {
+	endTime := time.Now().UnixMilli()
+	for _, query := range []*queryv1.Query{
+		{QueryType: queryv1.QueryType_QUERY_LABEL_NAMES, LabelNames: &queryv1.LabelNamesQuery{}},
+		{QueryType: queryv1.QueryType_QUERY_LABEL_VALUES, LabelValues: &queryv1.LabelValuesQuery{LabelName: "service_name"}},
+		{QueryType: queryv1.QueryType_QUERY_SERIES_LABELS, SeriesLabels: &queryv1.SeriesLabelsQuery{}},
+	} {
+		s.Run(query.QueryType.String(), func() {
+			unary, err := s.reader.Invoke(s.ctx, &queryv1.InvokeRequest{
+				EndTime:       endTime,
+				LabelSelector: "{}",
+				QueryPlan:     s.plan.CloneVT(),
+				Query:         []*queryv1.Query{query.CloneVT()},
+				Tenant:        s.tenant,
+			})
+			s.Require().NoError(err)
+			s.Require().Len(unary.Reports, 1)
+
+			var chunks []*queryv1.InvokeStreamResponse
+			var diagCount int
+			err = s.reader.InvokeStream(s.ctx, &queryv1.InvokeRequest{
+				EndTime:       endTime,
+				LabelSelector: "{}",
+				QueryPlan:     s.plan.CloneVT(),
+				Query:         []*queryv1.Query{query.CloneVT()},
+				Tenant:        s.tenant,
+			}, func(c *queryv1.InvokeStreamResponse) error {
+				if c.Diagnostics != nil {
+					diagCount++
+					s.Assert().Greater(c.Diagnostics.GetExecutionNode().GetStats().GetBytesFetched(), uint64(0))
+					return nil
+				}
+				chunks = append(chunks, c)
+				return nil
+			})
+			s.Require().NoError(err)
+			s.Assert().Equal(1, diagCount)
+			s.Assert().NotEmpty(chunks)
+
+			merger := phlaremodel.NewLabelMerger()
+			for _, c := range chunks {
+				s.Require().NoError(metadatastream.Decode(c, func(e metadatastream.Element) error {
+					switch query.QueryType {
+					case queryv1.QueryType_QUERY_LABEL_NAMES:
+						merger.MergeLabelNames([]string{e[0].Name})
+					case queryv1.QueryType_QUERY_LABEL_VALUES:
+						merger.MergeLabelValues([]string{e[0].Value})
+					case queryv1.QueryType_QUERY_SERIES_LABELS:
+						merger.MergeSeries([]*typesv1.Labels{{Labels: e}})
+					}
+					return nil
+				}))
+			}
+			switch query.QueryType {
+			case queryv1.QueryType_QUERY_LABEL_NAMES:
+				s.Assert().Equal(unary.Reports[0].GetLabelNames().GetLabelNames(), merger.LabelNames())
+			case queryv1.QueryType_QUERY_LABEL_VALUES:
+				s.Assert().Equal(unary.Reports[0].GetLabelValues().GetLabelValues(), merger.LabelValues())
+			case queryv1.QueryType_QUERY_SERIES_LABELS:
+				s.Assert().Equal(unary.Reports[0].GetSeriesLabels().GetSeriesLabels(), merger.Labels())
+			}
+		})
+	}
 }
 
 var startTime = time.Unix(1739263329, 0)

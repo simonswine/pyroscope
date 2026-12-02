@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
 	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
-	"github.com/stretchr/testify/require"
 )
 
 func names(values ...string) []metadatastream.Element {
@@ -183,4 +184,98 @@ func TestByteCapAndOversizedElement(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, p.elements, 1)
 	require.NotEmpty(t, p.next)
+}
+
+func TestLatencyBasedFlushDeliversEarlyBatchesAndPeriodicUpdates(t *testing.T) {
+	firstSent := make(chan struct{})
+	releaseSecond := make(chan struct{})
+	releaseEOF := make(chan struct{})
+
+	h := newTestHandler(t, func(ctx context.Context, _ Request, visit func(metadatastream.Element) error) error {
+		if err := visit(names("b")[0]); err != nil {
+			return err
+		}
+		close(firstSent)
+		select {
+		case <-releaseSecond:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if err := visit(names("b")[0]); err != nil { // duplicate must not emit empty batch
+			return err
+		}
+		if err := visit(names("a")[0]); err != nil {
+			return err
+		}
+		select {
+		case <-releaseEOF:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	})
+	h.config.FirstFlushDelay = 20 * time.Millisecond
+	h.config.FlushInterval = 40 * time.Millisecond
+
+	c, err := h.start(context.Background(), "t", Request{Type: "LabelNames", PageSize: 10000})
+	require.NoError(t, err)
+
+	batches := make(chan *page, 8)
+	done := make(chan error, 1)
+	go func() {
+		done <- c.stream(context.Background(), 0, func(p *page) error {
+			batches <- p
+			return nil
+		})
+	}()
+
+	<-firstSent
+	select {
+	case b1 := <-batches:
+		require.Equal(t, names("b"), b1.elements)
+		require.False(t, b1.exhausted)
+		require.Empty(t, b1.next)
+	case <-time.After(time.Second):
+		t.Fatal("initial batch did not flush before stream completion")
+	}
+
+	// No new unique elements yet -> must not emit empty periodic batches.
+	select {
+	case unexpected := <-batches:
+		t.Fatalf("unexpected empty batch while idle: %+v", unexpected)
+	case <-time.After(60 * time.Millisecond):
+	}
+
+	close(releaseSecond)
+	select {
+	case b2 := <-batches:
+		require.Equal(t, names("a"), b2.elements)
+		require.False(t, b2.exhausted)
+		require.Empty(t, b2.next)
+	case <-time.After(time.Second):
+		t.Fatal("subsequent batch did not flush on interval")
+	}
+
+	close(releaseEOF)
+	select {
+	case b3 := <-batches:
+		require.Empty(t, b3.elements)
+		require.True(t, b3.exhausted)
+		require.Empty(t, b3.next)
+	case <-time.After(time.Second):
+		t.Fatal("terminal batch not emitted on EOF")
+	}
+	require.NoError(t, <-done)
+
+	// Replaying the cursor replays the exact cached batch sequence.
+	var replayed []*page
+	require.NoError(t, c.stream(context.Background(), 0, func(p *page) error {
+		replayed = append(replayed, p)
+		return nil
+	}))
+	require.Len(t, replayed, 3)
+	require.Equal(t, names("b"), replayed[0].elements)
+	require.Equal(t, names("a"), replayed[1].elements)
+	require.Empty(t, replayed[2].elements)
+	require.True(t, replayed[2].exhausted)
 }

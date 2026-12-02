@@ -16,10 +16,11 @@ import (
 	"github.com/alecthomas/kingpin/v2"
 	"github.com/gorilla/websocket"
 	"github.com/grafana/dskit/user"
+	"github.com/stretchr/testify/require"
+
 	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
 	"github.com/grafana/pyroscope/v2/pkg/frontend/querysession"
 	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
-	"github.com/stretchr/testify/require"
 )
 
 func replTestParams(base string) *queryREPLParams {
@@ -315,4 +316,48 @@ func TestREPLContextCancellation(t *testing.T) {
 	defer cancel()
 	err = runQueryREPL(ctx, replTestParams(server.URL), input, io.Discard, false)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestREPLStreamsTimedPageBatches(t *testing.T) {
+	releaseSecond := make(chan struct{})
+	cfg := querysession.DefaultConfig()
+	cfg.FirstFlushDelay = 20 * time.Millisecond
+	cfg.FlushInterval = 40 * time.Millisecond
+	handler, err := querysession.New(cfg, func(ctx context.Context, _ querysession.Request, visit func(metadatastream.Element) error) error {
+		if err := visit(metadatastream.Element{&typesv1.LabelPair{Name: "alpha"}}); err != nil {
+			return err
+		}
+		select {
+		case <-releaseSecond:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return visit(metadatastream.Element{&typesv1.LabelPair{Name: "beta"}})
+	})
+	require.NoError(t, err)
+	defer handler.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w, r.WithContext(user.InjectOrgID(r.Context(), "t")))
+	}))
+	defer server.Close()
+
+	input, write := io.Pipe()
+	defer input.Close()
+	defer write.Close()
+	var out replConcurrentOutput
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- runQueryREPL(ctx, replTestParams(server.URL), input, &out, false) }()
+
+	sendREPLLine(t, write, "label_names")
+	waitREPLText(t, &out, `"alpha"`)
+	require.NotContains(t, out.text(), "query_complete")
+
+	close(releaseSecond)
+	waitREPLText(t, &out, `"beta"`)
+	waitREPLText(t, &out, "query_complete")
+	require.NotContains(t, out.text(), "0 elements")
+	sendREPLLine(t, write, "quit")
+	require.NoError(t, <-done)
 }
