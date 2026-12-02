@@ -219,6 +219,10 @@ func (h *Handler) expire(s *session) {
 	s.mu.Unlock()
 }
 func (h *Handler) start(ctx context.Context, tenant string, r Request) (*cursor, error) {
+	return h.startWithStream(ctx, tenant, r, h.stream)
+}
+
+func (h *Handler) startWithStream(ctx context.Context, tenant string, r Request, stream Stream) (*cursor, error) {
 	if r.PageSize == 0 {
 		r.PageSize = 10000
 	}
@@ -266,7 +270,7 @@ func (h *Handler) start(ctx context.Context, tenant string, r Request) (*cursor,
 	time.AfterFunc(h.config.TTL, func() { h.expire(s) })
 	go func() {
 		err := util.RecoverPanic(func() error {
-			return h.stream(sctx, r, func(e metadatastream.Element) error {
+			return stream(sctx, r, func(e metadatastream.Element) error {
 				qt.result()
 				select {
 				case s.results <- result{element: e}:
