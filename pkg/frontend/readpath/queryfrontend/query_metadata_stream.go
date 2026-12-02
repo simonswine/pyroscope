@@ -3,23 +3,23 @@ package queryfrontend
 import (
 	"context"
 	"errors"
-	"net/http"
-
-	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
-	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
-	"github.com/grafana/pyroscope/v2/pkg/model/timeseries"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/grafana/dskit/tenant"
-	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
-	"github.com/grafana/pyroscope/v2/pkg/frontend/querysession"
-	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
-	"github.com/grafana/pyroscope/v2/pkg/querybackend/queryplan"
-	"github.com/grafana/pyroscope/v2/pkg/validation"
 	prommodel "github.com/prometheus/common/model"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
+	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
+	"github.com/grafana/pyroscope/v2/pkg/frontend/querysession"
+	"github.com/grafana/pyroscope/v2/pkg/model/timeseries"
+	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
+	"github.com/grafana/pyroscope/v2/pkg/querybackend/queryplan"
+	"github.com/grafana/pyroscope/v2/pkg/validation"
 )
 
 // MetadataWebSocket serves the new v2 metadata read path independently of the
@@ -155,6 +155,7 @@ func (q *QueryFrontend) streamMetadata(ctx context.Context, r querysession.Reque
 	if !ok {
 		return status.Error(codes.Unimplemented, "query backend does not support InvokeStream")
 	}
+	orderBlocksByTime(blocks)
 	p := queryplan.Build(blocks, 4, 20)
 	if q.queryPlanType == "balanced" {
 		p = queryplan.BuildBalanced(blocks, 4, 20)

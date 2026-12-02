@@ -8,15 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
-	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
-	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+
+	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
+	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
+	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 )
 
 type metadataReadFunc func(context.Context, *queryv1.InvokeRequest) (*queryv1.InvokeResponse, error)
@@ -106,4 +107,71 @@ func TestInvokeStreamRejectsUnsupportedQueries(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Recv()
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
+}
+
+type streamingReadFunc func(context.Context, *queryv1.InvokeRequest, func(*queryv1.InvokeStreamResponse) error) error
+
+func (f streamingReadFunc) Invoke(context.Context, *queryv1.InvokeRequest) (*queryv1.InvokeResponse, error) {
+	return nil, status.Error(codes.Internal, "unary BlockReader.Invoke must not be used when streaming")
+}
+func (f streamingReadFunc) InvokeStream(ctx context.Context, r *queryv1.InvokeRequest, send func(*queryv1.InvokeStreamResponse) error) error {
+	return f(ctx, r, send)
+}
+
+func TestInvokeStreamLeafEmitsIncrementalChunksBeforeReadCompletes(t *testing.T) {
+	release := make(chan struct{})
+	leaf := &QueryBackend{blockReader: streamingReadFunc(func(ctx context.Context, req *queryv1.InvokeRequest, send func(*queryv1.InvokeStreamResponse) error) error {
+		enc := metadatastream.NewEncoder(req.Query[0].QueryType, metadatastream.DefaultChunkBytes, send)
+		if err := enc.Add(metadatastream.Element{&typesv1.LabelPair{Name: "early"}}); err != nil {
+			return err
+		}
+		if err := enc.Flush(); err != nil {
+			return err
+		}
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		enc = metadatastream.NewEncoder(req.Query[0].QueryType, metadatastream.DefaultChunkBytes, send)
+		if err := enc.Add(metadatastream.Element{&typesv1.LabelPair{Name: "late"}}); err != nil {
+			return err
+		}
+		if err := enc.Flush(); err != nil {
+			return err
+		}
+		return send(&queryv1.InvokeStreamResponse{QueryType: req.Query[0].QueryType, Diagnostics: &queryv1.Diagnostics{ExecutionNode: &queryv1.ExecutionNode{Stats: &queryv1.ExecutionStats{BytesFetched: 99}}}})
+	})}
+	client := metadataRPC(t, leaf)
+	req := &queryv1.InvokeRequest{
+		Query:     []*queryv1.Query{{QueryType: queryv1.QueryType_QUERY_LABEL_NAMES, LabelNames: &queryv1.LabelNamesQuery{}}},
+		QueryPlan: &queryv1.QueryPlan{Root: &queryv1.QueryNode{Type: queryv1.QueryNode_READ}},
+	}
+	stream, err := client.InvokeStream(context.Background(), req)
+	require.NoError(t, err)
+
+	first, err := stream.Recv()
+	require.NoError(t, err)
+	var received []string
+	require.NoError(t, metadatastream.Decode(first, func(e metadatastream.Element) error {
+		received = append(received, e[0].Name)
+		return nil
+	}))
+	require.Equal(t, []string{"early"}, received)
+
+	close(release)
+	second, err := stream.Recv()
+	require.NoError(t, err)
+	require.NoError(t, metadatastream.Decode(second, func(e metadatastream.Element) error {
+		received = append(received, e[0].Name)
+		return nil
+	}))
+	require.Equal(t, []string{"early", "late"}, received)
+
+	diag, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, uint64(99), diag.GetDiagnostics().GetExecutionNode().GetStats().GetBytesFetched())
+
+	_, err = stream.Recv()
+	require.Equal(t, io.EOF, err)
 }

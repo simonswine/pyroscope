@@ -26,6 +26,7 @@ import (
 	"github.com/grafana/pyroscope/v2/pkg/block"
 	phlaremodel "github.com/grafana/pyroscope/v2/pkg/model"
 	"github.com/grafana/pyroscope/v2/pkg/objstore"
+	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 	"github.com/grafana/pyroscope/v2/pkg/util"
 	validationutil "github.com/grafana/pyroscope/v2/pkg/util/validation"
 )
@@ -85,6 +86,42 @@ func (b *BlockReader) Invoke(
 	ctx context.Context,
 	req *queryv1.InvokeRequest,
 ) (*queryv1.InvokeResponse, error) {
+	agg := newAggregator(req)
+	return b.invoke(ctx, req, agg.aggregateReport, agg.response)
+}
+
+func (b *BlockReader) InvokeStream(
+	ctx context.Context,
+	req *queryv1.InvokeRequest,
+	send func(*queryv1.InvokeStreamResponse) error,
+) error {
+	if err := metadatastream.Validate(req); err != nil {
+		return err
+	}
+	kind := req.Query[0].QueryType
+	var mu sync.Mutex
+	onReport := func(report *queryv1.Report) error {
+		mu.Lock()
+		defer mu.Unlock()
+		encoder := metadatastream.NewEncoder(kind, metadatastream.DefaultChunkBytes, send)
+		if err := encodeMetadataReport(kind, req.Query[0], report, encoder); err != nil {
+			return err
+		}
+		return encoder.Flush()
+	}
+	resp, err := b.invoke(ctx, req, onReport, func() *queryv1.InvokeResponse { return new(queryv1.InvokeResponse) })
+	if err != nil {
+		return err
+	}
+	return send(&queryv1.InvokeStreamResponse{QueryType: kind, Diagnostics: resp.GetDiagnostics()})
+}
+
+func (b *BlockReader) invoke(
+	ctx context.Context,
+	req *queryv1.InvokeRequest,
+	onReport func(*queryv1.Report) error,
+	buildResponse func() *queryv1.InvokeResponse,
+) (*queryv1.InvokeResponse, error) {
 	span, ctx := tracing.StartSpanFromContext(ctx, "BlockReader.Invoke")
 	defer span.Finish()
 
@@ -98,7 +135,6 @@ func (b *BlockReader) Invoke(
 	r.setTraceTags(span)
 
 	g, ctx := errgroup.WithContext(ctx)
-	agg := newAggregator(req)
 
 	tenantMap := make(map[string]struct{})
 	for _, tenant := range req.Tenant {
@@ -138,7 +174,7 @@ func (b *BlockReader) Invoke(
 			ctx:                       ctx,
 			log:                       b.log,
 			req:                       r,
-			agg:                       agg,
+			onReport:                  onReport,
 			obj:                       obj,
 			grp:                       g,
 			execCollector:             blockExecCollector,
@@ -179,7 +215,7 @@ func (b *BlockReader) Invoke(
 		span.SetTag("resolved_datasets_count", weightCollector.datasetsCount)
 	}
 
-	resp := agg.response()
+	resp := buildResponse()
 
 	if resp.Diagnostics == nil {
 		resp.Diagnostics = &queryv1.Diagnostics{}

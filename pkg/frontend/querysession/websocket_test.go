@@ -11,8 +11,9 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/grafana/dskit/user"
-	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/pyroscope/v2/pkg/querybackend/metadatastream"
 )
 
 func socketServer(t *testing.T, h *Handler) string {
@@ -264,4 +265,59 @@ func TestMultiplexAndCancellation(t *testing.T) {
 	}
 	require.True(t, foundError)
 	require.True(t, foundAck)
+}
+
+func TestWebSocketStreamsTimedUpdatesBeforeCompletion(t *testing.T) {
+	releaseSecond := make(chan struct{})
+	releaseEOF := make(chan struct{})
+	h := newTestHandler(t, func(ctx context.Context, _ Request, visit func(metadatastream.Element) error) error {
+		if err := visit(names("first")[0]); err != nil {
+			return err
+		}
+		select {
+		case <-releaseSecond:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if err := visit(names("second")[0]); err != nil {
+			return err
+		}
+		select {
+		case <-releaseEOF:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	})
+	h.config.FirstFlushDelay = 20 * time.Millisecond
+	h.config.FlushInterval = 40 * time.Millisecond
+
+	c, _, err := websocket.DefaultDialer.Dial(socketServer(t, h)+"?accept=application/json", nil)
+	require.NoError(t, err)
+	defer c.Close()
+
+	require.NoError(t, c.WriteJSON(Request{ID: "q1", Op: "query", Type: "LabelNames", PageSize: 10000}))
+
+	first := readFrame(t, c)
+	require.Equal(t, "page", first.Op)
+	require.Equal(t, []string{"first"}, first.Strings.Values)
+	require.Equal(t, []int{0}, first.Refs)
+	require.Empty(t, first.NextToken)
+
+	close(releaseSecond)
+	second := readFrame(t, c)
+	require.Equal(t, "page", second.Op)
+	require.Equal(t, []string{"second"}, second.Strings.Values)
+	require.Equal(t, []int{1}, second.Refs)
+	require.Empty(t, second.NextToken)
+
+	close(releaseEOF)
+	terminal := readFrame(t, c)
+	require.Equal(t, "page", terminal.Op)
+	require.Empty(t, terminal.Refs)
+	require.Empty(t, terminal.NextToken)
+
+	complete := readFrame(t, c)
+	require.Equal(t, "complete", complete.Op)
+	require.True(t, complete.QueryComplete)
 }

@@ -90,7 +90,7 @@ type blockContext struct {
 	ctx             context.Context
 	log             log.Logger
 	req             *request
-	agg             *reportAggregator
+	onReport        func(*queryv1.Report) error
 	obj             *block.Object
 	grp             *errgroup.Group
 	execCollector   *blockExecutionCollector
@@ -373,7 +373,7 @@ func (q *queryContext) execute(query *queryv1.Query) error {
 	}
 	if r != nil {
 		r.ReportType = QueryReportType(query.QueryType)
-		return q.agg.aggregateReport(r)
+		return q.onReport(r)
 	}
 
 	return nil
