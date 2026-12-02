@@ -91,10 +91,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
+		defer cancel()
 		c.writeLoop()
 	}()
 	var workers sync.WaitGroup
 	var scheduler pageScheduler
+	var cache metadataCache
+	stream := cache.wrap(h.stream)
 	limit := h.config.MaxActiveRequests
 	defer func() {
 		cancel()
@@ -260,7 +263,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			case "query":
 				// Session execution outlives this page task, but not the connection.
-				cursor, err = h.start(ctx, tenantID, req)
+				cursor, err = h.startWithStream(ctx, tenantID, req, stream)
 				if err == nil {
 					c.mu.Lock()
 					c.sessions[req.ID] = cursor.session
