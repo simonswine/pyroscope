@@ -9,6 +9,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/grafana/dskit/tenant"
+	"go.opentelemetry.io/otel/attribute"
 
 	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 )
@@ -62,7 +63,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer ws.Close()
-	ctx, cancel := context.WithCancel(r.Context())
+	connectionCtx, connectionSpan := tracer.Start(r.Context(), "QuerySession.Connection")
+	// Gorilla writes the 101 response directly to the hijacked connection;
+	// outer HTTP middleware may therefore retain its default status of 200.
+	connectionSpan.SetAttributes(attribute.Int("websocket.handshake.status_code", http.StatusSwitchingProtocols))
+	closeReason := "protocol_error"
+	started := time.Now()
+	defer func() {
+		connectionSpan.SetAttributes(attribute.String("websocket.close.reason", closeReason), attribute.Float64("websocket.lifetime_ms", float64(time.Since(started))/float64(time.Millisecond)))
+		connectionSpan.End()
+	}()
+	ctx, cancel := context.WithCancel(connectionCtx)
 	defer cancel()
 	c := &connection{handler: h, ws: ws, tenant: tenantID, strings: make(map[string]int), active: make(map[string]context.CancelFunc), sessions: make(map[string]*session)}
 	h.mu.Lock()
@@ -94,6 +105,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = ws.SetReadDeadline(time.Now().Add(h.config.TTL))
 		kind, data, err := ws.ReadMessage()
 		if err != nil {
+			closeReason = "read_error"
+			var closed *websocket.CloseError
+			if errors.As(err, &closed) {
+				closeReason = "peer_close"
+				connectionSpan.SetAttributes(attribute.Int("websocket.close.code", closed.Code))
+			}
 			return
 		}
 		if kind != websocket.TextMessage {
@@ -180,17 +197,29 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			defer func() { c.mu.Lock(); delete(c.active, req.ID); c.mu.Unlock() }()
 			var cursor *cursor
 			var err error
+			var qt *queryTrace
 			switch req.Op {
 			case "select_series":
 				if h.SelectSeries == nil {
 					err = errors.New("SelectSeries unavailable")
 					break
 				}
+				taskCtx, qt = startQueryTrace(taskCtx, Request{Type: "SelectSeries", Start: req.SelectSeries.GetStart(), End: req.SelectSeries.GetEnd()})
 				err = h.SelectSeries(taskCtx, req.SelectSeries, func(window *queryv1.SeriesWindow) error {
 					if err := taskCtx.Err(); err != nil {
 						return err
 					}
-					return c.write(frame{ID: req.ID, Op: "timeline", Timeline: window})
+					qt.result()
+					c.writeMu.Lock()
+					defer c.writeMu.Unlock()
+					f := frame{ID: req.ID, Op: "timeline", Timeline: window}
+					started := time.Now()
+					err := c.writeLocked(f)
+					if err == nil {
+						b, _ := f.MarshalJSON()
+						qt.written(0, len(b), started)
+					}
+					return err
 				})
 				if err == nil {
 					err = c.write(frame{ID: req.ID, Op: "complete", QueryComplete: true})
@@ -213,16 +242,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("unsupported operation")
 			}
 			if err == nil && cursor != nil {
+				qt = cursor.session.trace
 				var exhausted bool
 				err = cursor.stream(taskCtx, req.PageSize, func(p *page) error {
 					exhausted = p.exhausted
-					return c.writePage(req.ID, cursor.session.kind, p)
+					return c.writePageTraced(req.ID, cursor.session.kind, p, qt)
 				})
 				if err == nil {
 					err = c.write(frame{ID: req.ID, Op: "complete", QueryComplete: exhausted})
+					if err == nil && exhausted {
+						qt.finish(nil)
+					}
 				}
 			}
+			if req.Op == "select_series" {
+				qt.finish(err)
+			}
 			if err != nil {
+				qt.finish(err)
 				if c.writeError(req.ID, err) != nil {
 					cancel()
 					_ = ws.Close()
@@ -317,6 +354,10 @@ func buildPage(id, kind string, p *page, table map[string]int, epoch uint32) (fr
 }
 
 func (c *connection) writePage(id, kind string, p *page) error {
+	return c.writePageTraced(id, kind, p, nil)
+}
+
+func (c *connection) writePageTraced(id, kind string, p *page, qt *queryTrace) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	f, added, addedBytes := buildPage(id, kind, p, c.strings, c.tableEpoch)
@@ -345,10 +386,12 @@ func (c *connection) writePage(id, kind string, p *page) error {
 		return err
 	}
 	_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	writeStarted := time.Now()
 	if err = c.ws.WriteMessage(websocket.TextMessage, b); err != nil {
 		_ = c.handler.charge(c.tenant, -addedBytes)
 		return err
 	}
+	qt.written(len(p.elements), len(b), writeStarted)
 	for s, id := range added {
 		c.strings[s] = id
 	}

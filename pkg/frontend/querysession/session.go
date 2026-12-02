@@ -125,6 +125,7 @@ type cursor struct {
 	batches []*page
 }
 type session struct {
+	trace        *queryTrace
 	mu           sync.Mutex // serializes cursor generation and replays
 	owner        *Handler
 	tenant, kind string
@@ -195,6 +196,7 @@ func (h *Handler) expire(s *session) {
 		return
 	}
 	s.expired = true
+	s.trace.finish(context.Canceled)
 	s.cancel()
 	for _, t := range s.tokens {
 		delete(h.cursors, t)
@@ -228,8 +230,9 @@ func (h *Handler) start(ctx context.Context, tenant string, r Request) (*cursor,
 	default:
 		return nil, errors.New("unsupported metadata query type")
 	}
+	ctx, qt := startQueryTrace(ctx, r)
 	sctx, cancel := context.WithTimeout(ctx, h.config.TTL)
-	s := &session{owner: h, tenant: tenant, kind: r.Type, size: r.PageSize, ctx: sctx, cancel: cancel, results: make(chan result), seen: make(map[string]struct{})}
+	s := &session{trace: qt, owner: h, tenant: tenant, kind: r.Type, size: r.PageSize, ctx: sctx, cancel: cancel, results: make(chan result), seen: make(map[string]struct{})}
 	h.mu.Lock()
 	atLimit := h.closed || len(h.sessions) >= h.config.MaxSessions
 	for _, id := range strings.Split(tenant, "|") {
@@ -238,6 +241,7 @@ func (h *Handler) start(ctx context.Context, tenant string, r Request) (*cursor,
 	if atLimit {
 		h.mu.Unlock()
 		cancel()
+		qt.finish(ErrLimit)
 		return nil, ErrLimit
 	}
 	// Reserve room for one decoded backend chunk and the bounded input envelope.
@@ -245,6 +249,7 @@ func (h *Handler) start(ctx context.Context, tenant string, r Request) (*cursor,
 	if err := h.chargeLocked(tenant, reserve); err != nil {
 		h.mu.Unlock()
 		cancel()
+		qt.finish(err)
 		return nil, err
 	}
 	s.charged = reserve
@@ -262,6 +267,7 @@ func (h *Handler) start(ctx context.Context, tenant string, r Request) (*cursor,
 	go func() {
 		err := util.RecoverPanic(func() error {
 			return h.stream(sctx, r, func(e metadatastream.Element) error {
+				qt.result()
 				select {
 				case s.results <- result{element: e}:
 					return nil
