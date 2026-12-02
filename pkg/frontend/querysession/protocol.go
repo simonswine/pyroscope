@@ -15,14 +15,16 @@ import (
 // api/querysession/v1/querysession.proto, shared by the frontend and profilecli.
 // This value type avoids copying protobuf message-state locks into sessions.
 type Request struct {
-	SelectSeries         *querierv1.SelectSeriesRequest
-	PriorityHint         querysessionv1.PriorityHint
-	ID, Op, Type         string
-	Start, End           int64
-	Matchers, LabelNames []string
-	Name                 string
-	PageSize             int
-	NextToken, TargetID  string
+	SelectSeries           *querierv1.SelectSeriesRequest
+	SelectMergeStacktraces *querierv1.SelectMergeStacktracesRequest
+	PriorityHint           querysessionv1.PriorityHint
+	Preview                bool
+	ID, Op, Type           string
+	Start, End             int64
+	Matchers, LabelNames   []string
+	Name                   string
+	PageSize               int
+	NextToken, TargetID    string
 }
 
 // background reports the server's scheduling class for a query operation.
@@ -46,15 +48,17 @@ type StringDelta struct {
 // Frame is a normalized server event. Its JSON representation is exclusively
 // defined by the generated SessionFrame oneof, not by Go struct field tags.
 type Frame struct {
-	Timeline      *queryv1.SeriesWindow
-	ID, Op, Type  string
-	Strings       *StringDelta
-	Series        [][][2]int
-	Refs          []int
-	NextToken     string
-	QueryComplete bool
-	Code, Message string
-	TableEpoch    uint32
+	Timeline           *queryv1.SeriesWindow
+	Stacktraces        *querierv1.SelectMergeStacktracesResponse
+	StacktracesPreview *querysessionv1.StacktracesPreview
+	ID, Op, Type       string
+	Strings            *StringDelta
+	Series             [][][2]int
+	Refs               []int
+	NextToken          string
+	QueryComplete      bool
+	Code, Message      string
+	TableEpoch         uint32
 }
 
 var protocolJSON = protojson.MarshalOptions{UseProtoNames: true}
@@ -91,10 +95,12 @@ func wireIndex(v int) (uint32, error) {
 }
 
 func (r Request) MarshalJSON() ([]byte, error) {
-	out := querysessionv1.SessionRequest_builder{Id: r.ID, PriorityHint: r.PriorityHint}
+	out := querysessionv1.SessionRequest_builder{Id: r.ID, PriorityHint: r.PriorityHint, Preview: r.Preview}
 	switch r.Op {
 	case "select_series":
 		out.SelectSeries = r.SelectSeries
+	case "select_merge_stacktraces":
+		out.SelectMergeStacktraces = r.SelectMergeStacktraces
 	case "query":
 		kind, err := metadataQueryType(r.Type)
 		if err != nil {
@@ -125,7 +131,7 @@ func (r *Request) UnmarshalJSON(b []byte) error {
 	if err := protojson.Unmarshal(b, &in); err != nil {
 		return err
 	}
-	out := Request{ID: in.GetId(), PriorityHint: in.GetPriorityHint()}
+	out := Request{ID: in.GetId(), PriorityHint: in.GetPriorityHint(), Preview: in.GetPreview()}
 	switch out.PriorityHint {
 	case querysessionv1.PriorityHint_PRIORITY_HINT_UNSPECIFIED,
 		querysessionv1.PriorityHint_PRIORITY_HINT_INTERACTIVE,
@@ -136,6 +142,8 @@ func (r *Request) UnmarshalJSON(b []byte) error {
 	switch in.WhichPayload() {
 	case querysessionv1.SessionRequest_SelectSeries_case:
 		out.Op, out.SelectSeries = "select_series", in.GetSelectSeries()
+	case querysessionv1.SessionRequest_SelectMergeStacktraces_case:
+		out.Op, out.SelectMergeStacktraces = "select_merge_stacktraces", in.GetSelectMergeStacktraces()
 	case querysessionv1.SessionRequest_Query_case:
 		p := in.GetQuery()
 		kind, err := metadataQueryName(p.GetQueryType())
@@ -168,6 +176,10 @@ func (f Frame) MarshalJSON() ([]byte, error) {
 	switch f.Op {
 	case "timeline":
 		out.Timeline = f.Timeline
+	case "stacktraces":
+		out.Stacktraces = f.Stacktraces
+	case "stacktraces_preview":
+		out.StacktracesPreview = f.StacktracesPreview
 	case "page":
 		kind, err := metadataQueryType(f.Type)
 		if err != nil {
@@ -224,6 +236,10 @@ func (f *Frame) UnmarshalJSON(b []byte) error {
 	switch in.WhichPayload() {
 	case querysessionv1.SessionFrame_Timeline_case:
 		out.Op, out.Timeline = "timeline", in.GetTimeline()
+	case querysessionv1.SessionFrame_Stacktraces_case:
+		out.Op, out.Stacktraces = "stacktraces", in.GetStacktraces()
+	case querysessionv1.SessionFrame_StacktracesPreview_case:
+		out.Op, out.StacktracesPreview = "stacktraces_preview", in.GetStacktracesPreview()
 	case querysessionv1.SessionFrame_Page_case:
 		p := in.GetPage()
 		kind, err := metadataQueryName(p.GetQueryType())

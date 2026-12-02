@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/grafana/dskit/tenant"
 	prommodel "github.com/prometheus/common/model"
 	"google.golang.org/grpc/codes"
@@ -33,6 +34,13 @@ func (q *QueryFrontend) MetadataWebSocket(w http.ResponseWriter, r *http.Request
 		q.metadataWS, q.metadataWSErr = querysession.New(config, q.streamMetadata)
 		if q.metadataWSErr == nil {
 			q.metadataWS.SelectSeries = q.streamSelectSeries
+			q.metadataWS.SelectMergeStacktraces = func(ctx context.Context, req *querierv1.SelectMergeStacktracesRequest) (*querierv1.SelectMergeStacktracesResponse, error) {
+				resp, err := q.SelectMergeStacktraces(ctx, connect.NewRequest(req))
+				if err != nil {
+					return nil, err
+				}
+				return resp.Msg, nil
+			}
 		}
 	})
 	if q.metadataWSErr != nil {

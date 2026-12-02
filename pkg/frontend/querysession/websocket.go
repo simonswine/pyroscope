@@ -188,7 +188,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		h.mu.Unlock()
-		if (req.Op == "query" || req.Op == "select_series") && c.sessions[req.ID] != nil {
+		if (req.Op == "query" || req.Op == "select_series" || req.Op == "select_merge_stacktraces") && c.sessions[req.ID] != nil {
 			c.mu.Unlock()
 			return
 		}
@@ -261,6 +261,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if err == nil {
 					err = c.write(frame{ID: req.ID, Op: "complete", QueryComplete: true})
 				}
+			case "select_merge_stacktraces":
+				err = c.streamStacktraces(taskCtx, req)
 			case "query":
 				// Session execution outlives this page task, but not the connection.
 				cursor, err = h.startWithStream(ctx, tenantID, req, stream)
@@ -327,7 +329,7 @@ func (c *connection) writeLocked(f frame) error {
 	return c.send(b)
 }
 func (c *connection) writeError(id string, err error) error {
-	code, message := "query_failed", "metadata query failed; restart query"
+	code, message := "query_failed", "query failed; restart query"
 	switch {
 	case errors.Is(err, ErrLimit):
 		code, message = "resource_exhausted", err.Error()

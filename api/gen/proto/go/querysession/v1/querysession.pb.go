@@ -122,6 +122,7 @@ type SessionRequest struct {
 	xxx_hidden_Id           string                   `protobuf:"bytes,1,opt,name=id,proto3"`
 	xxx_hidden_Payload      isSessionRequest_Payload `protobuf_oneof:"payload"`
 	xxx_hidden_PriorityHint PriorityHint             `protobuf:"varint,7,opt,name=priority_hint,json=priorityHint,proto3,enum=querysession.v1.PriorityHint"`
+	xxx_hidden_Preview      bool                     `protobuf:"varint,9,opt,name=preview,proto3"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -203,11 +204,27 @@ func (x *SessionRequest) GetSelectSeries() *v1.SelectSeriesRequest {
 	return nil
 }
 
+func (x *SessionRequest) GetSelectMergeStacktraces() *v1.SelectMergeStacktracesRequest {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Payload.(*sessionRequest_SelectMergeStacktraces); ok {
+			return x.SelectMergeStacktraces
+		}
+	}
+	return nil
+}
+
 func (x *SessionRequest) GetPriorityHint() PriorityHint {
 	if x != nil {
 		return x.xxx_hidden_PriorityHint
 	}
 	return PriorityHint_PRIORITY_HINT_UNSPECIFIED
+}
+
+func (x *SessionRequest) GetPreview() bool {
+	if x != nil {
+		return x.xxx_hidden_Preview
+	}
+	return false
 }
 
 func (x *SessionRequest) SetId(v string) {
@@ -254,8 +271,20 @@ func (x *SessionRequest) SetSelectSeries(v *v1.SelectSeriesRequest) {
 	x.xxx_hidden_Payload = &sessionRequest_SelectSeries{v}
 }
 
+func (x *SessionRequest) SetSelectMergeStacktraces(v *v1.SelectMergeStacktracesRequest) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &sessionRequest_SelectMergeStacktraces{v}
+}
+
 func (x *SessionRequest) SetPriorityHint(v PriorityHint) {
 	x.xxx_hidden_PriorityHint = v
+}
+
+func (x *SessionRequest) SetPreview(v bool) {
+	x.xxx_hidden_Preview = v
 }
 
 func (x *SessionRequest) HasPayload() bool {
@@ -305,6 +334,14 @@ func (x *SessionRequest) HasSelectSeries() bool {
 	return ok
 }
 
+func (x *SessionRequest) HasSelectMergeStacktraces() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*sessionRequest_SelectMergeStacktraces)
+	return ok
+}
+
 func (x *SessionRequest) ClearPayload() {
 	x.xxx_hidden_Payload = nil
 }
@@ -339,12 +376,19 @@ func (x *SessionRequest) ClearSelectSeries() {
 	}
 }
 
+func (x *SessionRequest) ClearSelectMergeStacktraces() {
+	if _, ok := x.xxx_hidden_Payload.(*sessionRequest_SelectMergeStacktraces); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
 const SessionRequest_Payload_not_set_case case_SessionRequest_Payload = 0
 const SessionRequest_Query_case case_SessionRequest_Payload = 2
 const SessionRequest_Next_case case_SessionRequest_Payload = 3
 const SessionRequest_Cancel_case case_SessionRequest_Payload = 4
 const SessionRequest_ResetStringTable_case case_SessionRequest_Payload = 5
 const SessionRequest_SelectSeries_case case_SessionRequest_Payload = 6
+const SessionRequest_SelectMergeStacktraces_case case_SessionRequest_Payload = 8
 
 func (x *SessionRequest) WhichPayload() case_SessionRequest_Payload {
 	if x == nil {
@@ -361,6 +405,8 @@ func (x *SessionRequest) WhichPayload() case_SessionRequest_Payload {
 		return SessionRequest_ResetStringTable_case
 	case *sessionRequest_SelectSeries:
 		return SessionRequest_SelectSeries_case
+	case *sessionRequest_SelectMergeStacktraces:
+		return SessionRequest_SelectMergeStacktraces_case
 	default:
 		return SessionRequest_Payload_not_set_case
 	}
@@ -371,15 +417,18 @@ type SessionRequest_builder struct {
 
 	Id string
 	// Fields of oneof xxx_hidden_Payload:
-	Query            *SessionQuery
-	Next             *SessionNext
-	Cancel           *SessionCancel
-	ResetStringTable *SessionResetRequest
-	SelectSeries     *v1.SelectSeriesRequest
+	Query                  *SessionQuery
+	Next                   *SessionNext
+	Cancel                 *SessionCancel
+	ResetStringTable       *SessionResetRequest
+	SelectSeries           *v1.SelectSeriesRequest
+	SelectMergeStacktraces *v1.SelectMergeStacktracesRequest
 	// -- end of xxx_hidden_Payload
-	// Advisory scheduling class for query, next, and select_series. Unspecified
+	// Advisory scheduling class for query, next, select_series, and select_merge_stacktraces. Unspecified
 	// uses server defaults. Control commands ignore this field.
 	PriorityHint PriorityHint
+	// For stacktrace requests, try a small recent-window flamegraph first.
+	Preview bool
 }
 
 func (b0 SessionRequest_builder) Build() *SessionRequest {
@@ -402,7 +451,11 @@ func (b0 SessionRequest_builder) Build() *SessionRequest {
 	if b.SelectSeries != nil {
 		x.xxx_hidden_Payload = &sessionRequest_SelectSeries{b.SelectSeries}
 	}
+	if b.SelectMergeStacktraces != nil {
+		x.xxx_hidden_Payload = &sessionRequest_SelectMergeStacktraces{b.SelectMergeStacktraces}
+	}
 	x.xxx_hidden_PriorityHint = b.PriorityHint
+	x.xxx_hidden_Preview = b.Preview
 	return m0
 }
 
@@ -440,6 +493,10 @@ type sessionRequest_SelectSeries struct {
 	SelectSeries *v1.SelectSeriesRequest `protobuf:"bytes,6,opt,name=select_series,json=selectSeries,proto3,oneof"`
 }
 
+type sessionRequest_SelectMergeStacktraces struct {
+	SelectMergeStacktraces *v1.SelectMergeStacktracesRequest `protobuf:"bytes,8,opt,name=select_merge_stacktraces,json=selectMergeStacktraces,proto3,oneof"`
+}
+
 func (*sessionRequest_Query) isSessionRequest_Payload() {}
 
 func (*sessionRequest_Next) isSessionRequest_Payload() {}
@@ -449,6 +506,105 @@ func (*sessionRequest_Cancel) isSessionRequest_Payload() {}
 func (*sessionRequest_ResetStringTable) isSessionRequest_Payload() {}
 
 func (*sessionRequest_SelectSeries) isSessionRequest_Payload() {}
+
+func (*sessionRequest_SelectMergeStacktraces) isSessionRequest_Payload() {}
+
+// Approximate result for the requested subrange, not a merge delta.
+type StacktracesPreview struct {
+	state             protoimpl.MessageState             `protogen:"opaque.v1"`
+	xxx_hidden_Start  int64                              `protobuf:"varint,1,opt,name=start,proto3"`
+	xxx_hidden_End    int64                              `protobuf:"varint,2,opt,name=end,proto3"`
+	xxx_hidden_Result *v1.SelectMergeStacktracesResponse `protobuf:"bytes,3,opt,name=result,proto3"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *StacktracesPreview) Reset() {
+	*x = StacktracesPreview{}
+	mi := &file_querysession_v1_querysession_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StacktracesPreview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StacktracesPreview) ProtoMessage() {}
+
+func (x *StacktracesPreview) ProtoReflect() protoreflect.Message {
+	mi := &file_querysession_v1_querysession_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StacktracesPreview) GetStart() int64 {
+	if x != nil {
+		return x.xxx_hidden_Start
+	}
+	return 0
+}
+
+func (x *StacktracesPreview) GetEnd() int64 {
+	if x != nil {
+		return x.xxx_hidden_End
+	}
+	return 0
+}
+
+func (x *StacktracesPreview) GetResult() *v1.SelectMergeStacktracesResponse {
+	if x != nil {
+		return x.xxx_hidden_Result
+	}
+	return nil
+}
+
+func (x *StacktracesPreview) SetStart(v int64) {
+	x.xxx_hidden_Start = v
+}
+
+func (x *StacktracesPreview) SetEnd(v int64) {
+	x.xxx_hidden_End = v
+}
+
+func (x *StacktracesPreview) SetResult(v *v1.SelectMergeStacktracesResponse) {
+	x.xxx_hidden_Result = v
+}
+
+func (x *StacktracesPreview) HasResult() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Result != nil
+}
+
+func (x *StacktracesPreview) ClearResult() {
+	x.xxx_hidden_Result = nil
+}
+
+type StacktracesPreview_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Start  int64
+	End    int64
+	Result *v1.SelectMergeStacktracesResponse
+}
+
+func (b0 StacktracesPreview_builder) Build() *StacktracesPreview {
+	m0 := &StacktracesPreview{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Start = b.Start
+	x.xxx_hidden_End = b.End
+	x.xxx_hidden_Result = b.Result
+	return m0
+}
 
 type SessionQuery struct {
 	state                 protoimpl.MessageState `protogen:"opaque.v1"`
@@ -465,7 +621,7 @@ type SessionQuery struct {
 
 func (x *SessionQuery) Reset() {
 	*x = SessionQuery{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[1]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -477,7 +633,7 @@ func (x *SessionQuery) String() string {
 func (*SessionQuery) ProtoMessage() {}
 
 func (x *SessionQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[1]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -602,7 +758,7 @@ type SessionNext struct {
 
 func (x *SessionNext) Reset() {
 	*x = SessionNext{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[2]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +770,7 @@ func (x *SessionNext) String() string {
 func (*SessionNext) ProtoMessage() {}
 
 func (x *SessionNext) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[2]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +829,7 @@ type SessionCancel struct {
 
 func (x *SessionCancel) Reset() {
 	*x = SessionCancel{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[3]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -685,7 +841,7 @@ func (x *SessionCancel) String() string {
 func (*SessionCancel) ProtoMessage() {}
 
 func (x *SessionCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[3]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +887,7 @@ type SessionResetRequest struct {
 
 func (x *SessionResetRequest) Reset() {
 	*x = SessionResetRequest{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[4]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -743,7 +899,7 @@ func (x *SessionResetRequest) String() string {
 func (*SessionResetRequest) ProtoMessage() {}
 
 func (x *SessionResetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[4]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +932,7 @@ type SessionFrame struct {
 
 func (x *SessionFrame) Reset() {
 	*x = SessionFrame{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[5]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -788,7 +944,7 @@ func (x *SessionFrame) String() string {
 func (*SessionFrame) ProtoMessage() {}
 
 func (x *SessionFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[5]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -851,6 +1007,24 @@ func (x *SessionFrame) GetTimeline() *v11.SeriesWindow {
 	return nil
 }
 
+func (x *SessionFrame) GetStacktraces() *v1.SelectMergeStacktracesResponse {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Payload.(*sessionFrame_Stacktraces); ok {
+			return x.Stacktraces
+		}
+	}
+	return nil
+}
+
+func (x *SessionFrame) GetStacktracesPreview() *StacktracesPreview {
+	if x != nil {
+		if x, ok := x.xxx_hidden_Payload.(*sessionFrame_StacktracesPreview); ok {
+			return x.StacktracesPreview
+		}
+	}
+	return nil
+}
+
 func (x *SessionFrame) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -893,6 +1067,22 @@ func (x *SessionFrame) SetTimeline(v *v11.SeriesWindow) {
 		return
 	}
 	x.xxx_hidden_Payload = &sessionFrame_Timeline{v}
+}
+
+func (x *SessionFrame) SetStacktraces(v *v1.SelectMergeStacktracesResponse) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &sessionFrame_Stacktraces{v}
+}
+
+func (x *SessionFrame) SetStacktracesPreview(v *StacktracesPreview) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &sessionFrame_StacktracesPreview{v}
 }
 
 func (x *SessionFrame) HasPayload() bool {
@@ -942,6 +1132,22 @@ func (x *SessionFrame) HasTimeline() bool {
 	return ok
 }
 
+func (x *SessionFrame) HasStacktraces() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*sessionFrame_Stacktraces)
+	return ok
+}
+
+func (x *SessionFrame) HasStacktracesPreview() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*sessionFrame_StacktracesPreview)
+	return ok
+}
+
 func (x *SessionFrame) ClearPayload() {
 	x.xxx_hidden_Payload = nil
 }
@@ -976,12 +1182,26 @@ func (x *SessionFrame) ClearTimeline() {
 	}
 }
 
+func (x *SessionFrame) ClearStacktraces() {
+	if _, ok := x.xxx_hidden_Payload.(*sessionFrame_Stacktraces); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
+func (x *SessionFrame) ClearStacktracesPreview() {
+	if _, ok := x.xxx_hidden_Payload.(*sessionFrame_StacktracesPreview); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
 const SessionFrame_Payload_not_set_case case_SessionFrame_Payload = 0
 const SessionFrame_Page_case case_SessionFrame_Payload = 2
 const SessionFrame_Complete_case case_SessionFrame_Payload = 3
 const SessionFrame_Error_case case_SessionFrame_Payload = 4
 const SessionFrame_TableReset_case case_SessionFrame_Payload = 5
 const SessionFrame_Timeline_case case_SessionFrame_Payload = 6
+const SessionFrame_Stacktraces_case case_SessionFrame_Payload = 7
+const SessionFrame_StacktracesPreview_case case_SessionFrame_Payload = 8
 
 func (x *SessionFrame) WhichPayload() case_SessionFrame_Payload {
 	if x == nil {
@@ -998,6 +1218,10 @@ func (x *SessionFrame) WhichPayload() case_SessionFrame_Payload {
 		return SessionFrame_TableReset_case
 	case *sessionFrame_Timeline:
 		return SessionFrame_Timeline_case
+	case *sessionFrame_Stacktraces:
+		return SessionFrame_Stacktraces_case
+	case *sessionFrame_StacktracesPreview:
+		return SessionFrame_StacktracesPreview_case
 	default:
 		return SessionFrame_Payload_not_set_case
 	}
@@ -1014,7 +1238,9 @@ type SessionFrame_builder struct {
 	Error      *SessionError
 	TableReset *SessionTableReset
 	// A completed window from the backend stream.
-	Timeline *v11.SeriesWindow
+	Timeline           *v11.SeriesWindow
+	Stacktraces        *v1.SelectMergeStacktracesResponse
+	StacktracesPreview *StacktracesPreview
 	// -- end of xxx_hidden_Payload
 }
 
@@ -1038,13 +1264,19 @@ func (b0 SessionFrame_builder) Build() *SessionFrame {
 	if b.Timeline != nil {
 		x.xxx_hidden_Payload = &sessionFrame_Timeline{b.Timeline}
 	}
+	if b.Stacktraces != nil {
+		x.xxx_hidden_Payload = &sessionFrame_Stacktraces{b.Stacktraces}
+	}
+	if b.StacktracesPreview != nil {
+		x.xxx_hidden_Payload = &sessionFrame_StacktracesPreview{b.StacktracesPreview}
+	}
 	return m0
 }
 
 type case_SessionFrame_Payload protoreflect.FieldNumber
 
 func (x case_SessionFrame_Payload) String() string {
-	md := file_querysession_v1_querysession_proto_msgTypes[5].Descriptor()
+	md := file_querysession_v1_querysession_proto_msgTypes[6].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -1076,6 +1308,14 @@ type sessionFrame_Timeline struct {
 	Timeline *v11.SeriesWindow `protobuf:"bytes,6,opt,name=timeline,proto3,oneof"`
 }
 
+type sessionFrame_Stacktraces struct {
+	Stacktraces *v1.SelectMergeStacktracesResponse `protobuf:"bytes,7,opt,name=stacktraces,proto3,oneof"`
+}
+
+type sessionFrame_StacktracesPreview struct {
+	StacktracesPreview *StacktracesPreview `protobuf:"bytes,8,opt,name=stacktraces_preview,json=stacktracesPreview,proto3,oneof"`
+}
+
 func (*sessionFrame_Page) isSessionFrame_Payload() {}
 
 func (*sessionFrame_Complete) isSessionFrame_Payload() {}
@@ -1085,6 +1325,10 @@ func (*sessionFrame_Error) isSessionFrame_Payload() {}
 func (*sessionFrame_TableReset) isSessionFrame_Payload() {}
 
 func (*sessionFrame_Timeline) isSessionFrame_Payload() {}
+
+func (*sessionFrame_Stacktraces) isSessionFrame_Payload() {}
+
+func (*sessionFrame_StacktracesPreview) isSessionFrame_Payload() {}
 
 type SessionPage struct {
 	state                 protoimpl.MessageState `protogen:"opaque.v1"`
@@ -1100,7 +1344,7 @@ type SessionPage struct {
 
 func (x *SessionPage) Reset() {
 	*x = SessionPage{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[6]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1112,7 +1356,7 @@ func (x *SessionPage) String() string {
 func (*SessionPage) ProtoMessage() {}
 
 func (x *SessionPage) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[6]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1237,7 +1481,7 @@ type SessionStringDelta struct {
 
 func (x *SessionStringDelta) Reset() {
 	*x = SessionStringDelta{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[7]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1249,7 +1493,7 @@ func (x *SessionStringDelta) String() string {
 func (*SessionStringDelta) ProtoMessage() {}
 
 func (x *SessionStringDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[7]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1307,7 +1551,7 @@ type SessionLabelSet struct {
 
 func (x *SessionLabelSet) Reset() {
 	*x = SessionLabelSet{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[8]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1319,7 +1563,7 @@ func (x *SessionLabelSet) String() string {
 func (*SessionLabelSet) ProtoMessage() {}
 
 func (x *SessionLabelSet) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[8]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1367,7 +1611,7 @@ type SessionLabelRef struct {
 
 func (x *SessionLabelRef) Reset() {
 	*x = SessionLabelRef{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[9]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1379,7 +1623,7 @@ func (x *SessionLabelRef) String() string {
 func (*SessionLabelRef) ProtoMessage() {}
 
 func (x *SessionLabelRef) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[9]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1437,7 +1681,7 @@ type SessionComplete struct {
 
 func (x *SessionComplete) Reset() {
 	*x = SessionComplete{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[10]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1449,7 +1693,7 @@ func (x *SessionComplete) String() string {
 func (*SessionComplete) ProtoMessage() {}
 
 func (x *SessionComplete) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[10]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1495,7 +1739,7 @@ type SessionError struct {
 
 func (x *SessionError) Reset() {
 	*x = SessionError{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[11]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1507,7 +1751,7 @@ func (x *SessionError) String() string {
 func (*SessionError) ProtoMessage() {}
 
 func (x *SessionError) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[11]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1571,7 +1815,7 @@ type SessionTableReset struct {
 
 func (x *SessionTableReset) Reset() {
 	*x = SessionTableReset{}
-	mi := &file_querysession_v1_querysession_proto_msgTypes[12]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1583,7 +1827,7 @@ func (x *SessionTableReset) String() string {
 func (*SessionTableReset) ProtoMessage() {}
 
 func (x *SessionTableReset) ProtoReflect() protoreflect.Message {
-	mi := &file_querysession_v1_querysession_proto_msgTypes[12]
+	mi := &file_querysession_v1_querysession_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1623,16 +1867,22 @@ var File_querysession_v1_querysession_proto protoreflect.FileDescriptor
 
 const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\n" +
-	"\"querysession/v1/querysession.proto\x12\x0fquerysession.v1\x1a\x14query/v1/query.proto\x1a\x18querier/v1/querier.proto\"\xb2\x03\n" +
+	"\"querysession/v1/querysession.proto\x12\x0fquerysession.v1\x1a\x18querier/v1/querier.proto\x1a\x14query/v1/query.proto\"\xb3\x04\n" +
 	"\x0eSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\x05query\x18\x02 \x01(\v2\x1d.querysession.v1.SessionQueryH\x00R\x05query\x122\n" +
 	"\x04next\x18\x03 \x01(\v2\x1c.querysession.v1.SessionNextH\x00R\x04next\x128\n" +
 	"\x06cancel\x18\x04 \x01(\v2\x1e.querysession.v1.SessionCancelH\x00R\x06cancel\x12T\n" +
 	"\x12reset_string_table\x18\x05 \x01(\v2$.querysession.v1.SessionResetRequestH\x00R\x10resetStringTable\x12F\n" +
-	"\rselect_series\x18\x06 \x01(\v2\x1f.querier.v1.SelectSeriesRequestH\x00R\fselectSeries\x12B\n" +
-	"\rpriority_hint\x18\a \x01(\x0e2\x1d.querysession.v1.PriorityHintR\fpriorityHintB\t\n" +
-	"\apayload\"\xdf\x01\n" +
+	"\rselect_series\x18\x06 \x01(\v2\x1f.querier.v1.SelectSeriesRequestH\x00R\fselectSeries\x12e\n" +
+	"\x18select_merge_stacktraces\x18\b \x01(\v2).querier.v1.SelectMergeStacktracesRequestH\x00R\x16selectMergeStacktraces\x12B\n" +
+	"\rpriority_hint\x18\a \x01(\x0e2\x1d.querysession.v1.PriorityHintR\fpriorityHint\x12\x18\n" +
+	"\apreview\x18\t \x01(\bR\apreviewB\t\n" +
+	"\apayload\"\x80\x01\n" +
+	"\x12StacktracesPreview\x12\x14\n" +
+	"\x05start\x18\x01 \x01(\x03R\x05start\x12\x10\n" +
+	"\x03end\x18\x02 \x01(\x03R\x03end\x12B\n" +
+	"\x06result\x18\x03 \x01(\v2*.querier.v1.SelectMergeStacktracesResponseR\x06result\"\xdf\x01\n" +
 	"\fSessionQuery\x129\n" +
 	"\n" +
 	"query_type\x18\x01 \x01(\x0e2\x1a.querysession.v1.QueryTypeR\tqueryType\x12\x14\n" +
@@ -1649,7 +1899,7 @@ const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\",\n" +
 	"\rSessionCancel\x12\x1b\n" +
 	"\ttarget_id\x18\x01 \x01(\tR\btargetId\"\x15\n" +
-	"\x13SessionResetRequest\"\xd1\x02\n" +
+	"\x13SessionResetRequest\"\xf9\x03\n" +
 	"\fSessionFrame\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x122\n" +
 	"\x04page\x18\x02 \x01(\v2\x1c.querysession.v1.SessionPageH\x00R\x04page\x12>\n" +
@@ -1657,7 +1907,9 @@ const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\x05error\x18\x04 \x01(\v2\x1d.querysession.v1.SessionErrorH\x00R\x05error\x12E\n" +
 	"\vtable_reset\x18\x05 \x01(\v2\".querysession.v1.SessionTableResetH\x00R\n" +
 	"tableReset\x124\n" +
-	"\btimeline\x18\x06 \x01(\v2\x16.query.v1.SeriesWindowH\x00R\btimelineB\t\n" +
+	"\btimeline\x18\x06 \x01(\v2\x16.query.v1.SeriesWindowH\x00R\btimeline\x12N\n" +
+	"\vstacktraces\x18\a \x01(\v2*.querier.v1.SelectMergeStacktracesResponseH\x00R\vstacktraces\x12V\n" +
+	"\x13stacktraces_preview\x18\b \x01(\v2#.querysession.v1.StacktracesPreviewH\x00R\x12stacktracesPreviewB\t\n" +
 	"\apayload\"\x95\x02\n" +
 	"\vSessionPage\x129\n" +
 	"\n" +
@@ -1696,48 +1948,55 @@ const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\x13com.querysession.v1B\x11QuerysessionProtoP\x01ZLgithub.com/grafana/pyroscope/api/gen/proto/go/querysession/v1;querysessionv1\xa2\x02\x03QXX\xaa\x02\x0fQuerysession.V1\xca\x02\x0fQuerysession\\V1\xe2\x02\x1bQuerysession\\V1\\GPBMetadata\xea\x02\x10Querysession::V1b\x06proto3"
 
 var file_querysession_v1_querysession_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_querysession_v1_querysession_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_querysession_v1_querysession_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_querysession_v1_querysession_proto_goTypes = []any{
-	(QueryType)(0),                 // 0: querysession.v1.QueryType
-	(PriorityHint)(0),              // 1: querysession.v1.PriorityHint
-	(*SessionRequest)(nil),         // 2: querysession.v1.SessionRequest
-	(*SessionQuery)(nil),           // 3: querysession.v1.SessionQuery
-	(*SessionNext)(nil),            // 4: querysession.v1.SessionNext
-	(*SessionCancel)(nil),          // 5: querysession.v1.SessionCancel
-	(*SessionResetRequest)(nil),    // 6: querysession.v1.SessionResetRequest
-	(*SessionFrame)(nil),           // 7: querysession.v1.SessionFrame
-	(*SessionPage)(nil),            // 8: querysession.v1.SessionPage
-	(*SessionStringDelta)(nil),     // 9: querysession.v1.SessionStringDelta
-	(*SessionLabelSet)(nil),        // 10: querysession.v1.SessionLabelSet
-	(*SessionLabelRef)(nil),        // 11: querysession.v1.SessionLabelRef
-	(*SessionComplete)(nil),        // 12: querysession.v1.SessionComplete
-	(*SessionError)(nil),           // 13: querysession.v1.SessionError
-	(*SessionTableReset)(nil),      // 14: querysession.v1.SessionTableReset
-	(*v1.SelectSeriesRequest)(nil), // 15: querier.v1.SelectSeriesRequest
-	(*v11.SeriesWindow)(nil),       // 16: query.v1.SeriesWindow
+	(QueryType)(0),                            // 0: querysession.v1.QueryType
+	(PriorityHint)(0),                         // 1: querysession.v1.PriorityHint
+	(*SessionRequest)(nil),                    // 2: querysession.v1.SessionRequest
+	(*StacktracesPreview)(nil),                // 3: querysession.v1.StacktracesPreview
+	(*SessionQuery)(nil),                      // 4: querysession.v1.SessionQuery
+	(*SessionNext)(nil),                       // 5: querysession.v1.SessionNext
+	(*SessionCancel)(nil),                     // 6: querysession.v1.SessionCancel
+	(*SessionResetRequest)(nil),               // 7: querysession.v1.SessionResetRequest
+	(*SessionFrame)(nil),                      // 8: querysession.v1.SessionFrame
+	(*SessionPage)(nil),                       // 9: querysession.v1.SessionPage
+	(*SessionStringDelta)(nil),                // 10: querysession.v1.SessionStringDelta
+	(*SessionLabelSet)(nil),                   // 11: querysession.v1.SessionLabelSet
+	(*SessionLabelRef)(nil),                   // 12: querysession.v1.SessionLabelRef
+	(*SessionComplete)(nil),                   // 13: querysession.v1.SessionComplete
+	(*SessionError)(nil),                      // 14: querysession.v1.SessionError
+	(*SessionTableReset)(nil),                 // 15: querysession.v1.SessionTableReset
+	(*v1.SelectSeriesRequest)(nil),            // 16: querier.v1.SelectSeriesRequest
+	(*v1.SelectMergeStacktracesRequest)(nil),  // 17: querier.v1.SelectMergeStacktracesRequest
+	(*v1.SelectMergeStacktracesResponse)(nil), // 18: querier.v1.SelectMergeStacktracesResponse
+	(*v11.SeriesWindow)(nil),                  // 19: query.v1.SeriesWindow
 }
 var file_querysession_v1_querysession_proto_depIdxs = []int32{
-	3,  // 0: querysession.v1.SessionRequest.query:type_name -> querysession.v1.SessionQuery
-	4,  // 1: querysession.v1.SessionRequest.next:type_name -> querysession.v1.SessionNext
-	5,  // 2: querysession.v1.SessionRequest.cancel:type_name -> querysession.v1.SessionCancel
-	6,  // 3: querysession.v1.SessionRequest.reset_string_table:type_name -> querysession.v1.SessionResetRequest
-	15, // 4: querysession.v1.SessionRequest.select_series:type_name -> querier.v1.SelectSeriesRequest
-	1,  // 5: querysession.v1.SessionRequest.priority_hint:type_name -> querysession.v1.PriorityHint
-	0,  // 6: querysession.v1.SessionQuery.query_type:type_name -> querysession.v1.QueryType
-	8,  // 7: querysession.v1.SessionFrame.page:type_name -> querysession.v1.SessionPage
-	12, // 8: querysession.v1.SessionFrame.complete:type_name -> querysession.v1.SessionComplete
-	13, // 9: querysession.v1.SessionFrame.error:type_name -> querysession.v1.SessionError
-	14, // 10: querysession.v1.SessionFrame.table_reset:type_name -> querysession.v1.SessionTableReset
-	16, // 11: querysession.v1.SessionFrame.timeline:type_name -> query.v1.SeriesWindow
-	0,  // 12: querysession.v1.SessionPage.query_type:type_name -> querysession.v1.QueryType
-	9,  // 13: querysession.v1.SessionPage.strings:type_name -> querysession.v1.SessionStringDelta
-	10, // 14: querysession.v1.SessionPage.series:type_name -> querysession.v1.SessionLabelSet
-	11, // 15: querysession.v1.SessionLabelSet.labels:type_name -> querysession.v1.SessionLabelRef
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	4,  // 0: querysession.v1.SessionRequest.query:type_name -> querysession.v1.SessionQuery
+	5,  // 1: querysession.v1.SessionRequest.next:type_name -> querysession.v1.SessionNext
+	6,  // 2: querysession.v1.SessionRequest.cancel:type_name -> querysession.v1.SessionCancel
+	7,  // 3: querysession.v1.SessionRequest.reset_string_table:type_name -> querysession.v1.SessionResetRequest
+	16, // 4: querysession.v1.SessionRequest.select_series:type_name -> querier.v1.SelectSeriesRequest
+	17, // 5: querysession.v1.SessionRequest.select_merge_stacktraces:type_name -> querier.v1.SelectMergeStacktracesRequest
+	1,  // 6: querysession.v1.SessionRequest.priority_hint:type_name -> querysession.v1.PriorityHint
+	18, // 7: querysession.v1.StacktracesPreview.result:type_name -> querier.v1.SelectMergeStacktracesResponse
+	0,  // 8: querysession.v1.SessionQuery.query_type:type_name -> querysession.v1.QueryType
+	9,  // 9: querysession.v1.SessionFrame.page:type_name -> querysession.v1.SessionPage
+	13, // 10: querysession.v1.SessionFrame.complete:type_name -> querysession.v1.SessionComplete
+	14, // 11: querysession.v1.SessionFrame.error:type_name -> querysession.v1.SessionError
+	15, // 12: querysession.v1.SessionFrame.table_reset:type_name -> querysession.v1.SessionTableReset
+	19, // 13: querysession.v1.SessionFrame.timeline:type_name -> query.v1.SeriesWindow
+	18, // 14: querysession.v1.SessionFrame.stacktraces:type_name -> querier.v1.SelectMergeStacktracesResponse
+	3,  // 15: querysession.v1.SessionFrame.stacktraces_preview:type_name -> querysession.v1.StacktracesPreview
+	0,  // 16: querysession.v1.SessionPage.query_type:type_name -> querysession.v1.QueryType
+	10, // 17: querysession.v1.SessionPage.strings:type_name -> querysession.v1.SessionStringDelta
+	11, // 18: querysession.v1.SessionPage.series:type_name -> querysession.v1.SessionLabelSet
+	12, // 19: querysession.v1.SessionLabelSet.labels:type_name -> querysession.v1.SessionLabelRef
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_querysession_v1_querysession_proto_init() }
@@ -1751,13 +2010,16 @@ func file_querysession_v1_querysession_proto_init() {
 		(*sessionRequest_Cancel)(nil),
 		(*sessionRequest_ResetStringTable)(nil),
 		(*sessionRequest_SelectSeries)(nil),
+		(*sessionRequest_SelectMergeStacktraces)(nil),
 	}
-	file_querysession_v1_querysession_proto_msgTypes[5].OneofWrappers = []any{
+	file_querysession_v1_querysession_proto_msgTypes[6].OneofWrappers = []any{
 		(*sessionFrame_Page)(nil),
 		(*sessionFrame_Complete)(nil),
 		(*sessionFrame_Error)(nil),
 		(*sessionFrame_TableReset)(nil),
 		(*sessionFrame_Timeline)(nil),
+		(*sessionFrame_Stacktraces)(nil),
+		(*sessionFrame_StacktracesPreview)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1765,7 +2027,7 @@ func file_querysession_v1_querysession_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_querysession_v1_querysession_proto_rawDesc), len(file_querysession_v1_querysession_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package querysession.v1;
 
-import "query/v1/query.proto";
 import "querier/v1/querier.proto";
+import "query/v1/query.proto";
 
 // Keep the public query-session protocol independent of backend Invoke messages.
 enum QueryType {
@@ -30,10 +30,20 @@ message SessionRequest {
     SessionCancel cancel = 4;
     SessionResetRequest reset_string_table = 5;
     querier.v1.SelectSeriesRequest select_series = 6;
+    querier.v1.SelectMergeStacktracesRequest select_merge_stacktraces = 8;
   }
-  // Advisory scheduling class for query, next, and select_series. Unspecified
+  // Advisory scheduling class for query, next, select_series, and select_merge_stacktraces. Unspecified
   // uses server defaults. Control commands ignore this field.
   PriorityHint priority_hint = 7;
+  // For stacktrace requests, try a small recent-window flamegraph first.
+  bool preview = 9;
+}
+
+// Approximate result for the requested subrange, not a merge delta.
+message StacktracesPreview {
+  int64 start = 1;
+  int64 end = 2;
+  querier.v1.SelectMergeStacktracesResponse result = 3;
 }
 
 message SessionQuery {
@@ -71,6 +81,8 @@ message SessionFrame {
     SessionTableReset table_reset = 5;
     // A completed window from the backend stream.
     query.v1.SeriesWindow timeline = 6;
+    querier.v1.SelectMergeStacktracesResponse stacktraces = 7;
+    StacktracesPreview stacktraces_preview = 8;
   }
 }
 

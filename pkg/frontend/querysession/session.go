@@ -67,19 +67,20 @@ func (c Config) Validate() error {
 }
 
 type Handler struct {
-	// SelectSeries is configured before serving requests.
-	SelectSeries   func(context.Context, *querierv1.SelectSeriesRequest, func(*queryv1.SeriesWindow) error) error
-	config         Config
-	stream         Stream
-	mu             sync.Mutex
-	cursors        map[string]*cursor
-	sessions       map[*session]struct{}
-	tenantBytes    map[string]int64
-	tenantSessions map[string]int
-	bytes          int64
-	connections    int
-	closed         bool
-	clients        map[*connection]struct{}
+	// Query callbacks are configured before serving requests.
+	SelectMergeStacktraces func(context.Context, *querierv1.SelectMergeStacktracesRequest) (*querierv1.SelectMergeStacktracesResponse, error)
+	SelectSeries           func(context.Context, *querierv1.SelectSeriesRequest, func(*queryv1.SeriesWindow) error) error
+	config                 Config
+	stream                 Stream
+	mu                     sync.Mutex
+	cursors                map[string]*cursor
+	sessions               map[*session]struct{}
+	tenantBytes            map[string]int64
+	tenantSessions         map[string]int
+	bytes                  int64
+	connections            int
+	closed                 bool
+	clients                map[*connection]struct{}
 }
 
 func New(config Config, stream Stream) (*Handler, error) {
