@@ -70,15 +70,60 @@ func (x QueryType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+type PriorityHint int32
+
+const (
+	PriorityHint_PRIORITY_HINT_UNSPECIFIED PriorityHint = 0
+	PriorityHint_PRIORITY_HINT_INTERACTIVE PriorityHint = 1
+	PriorityHint_PRIORITY_HINT_BACKGROUND  PriorityHint = 2
+)
+
+// Enum value maps for PriorityHint.
+var (
+	PriorityHint_name = map[int32]string{
+		0: "PRIORITY_HINT_UNSPECIFIED",
+		1: "PRIORITY_HINT_INTERACTIVE",
+		2: "PRIORITY_HINT_BACKGROUND",
+	}
+	PriorityHint_value = map[string]int32{
+		"PRIORITY_HINT_UNSPECIFIED": 0,
+		"PRIORITY_HINT_INTERACTIVE": 1,
+		"PRIORITY_HINT_BACKGROUND":  2,
+	}
+)
+
+func (x PriorityHint) Enum() *PriorityHint {
+	p := new(PriorityHint)
+	*p = x
+	return p
+}
+
+func (x PriorityHint) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PriorityHint) Descriptor() protoreflect.EnumDescriptor {
+	return file_querysession_v1_querysession_proto_enumTypes[1].Descriptor()
+}
+
+func (PriorityHint) Type() protoreflect.EnumType {
+	return &file_querysession_v1_querysession_proto_enumTypes[1]
+}
+
+func (x PriorityHint) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // JSON-only, uncompressed WebSocket protocol exposed by query-frontends.
 // Each text frame is one SessionRequest or SessionFrame encoded with protobuf
 // JSON, using proto field names. Request IDs multiplex independent operations.
 type SessionRequest struct {
-	state              protoimpl.MessageState   `protogen:"opaque.v1"`
-	xxx_hidden_Id      string                   `protobuf:"bytes,1,opt,name=id,proto3"`
-	xxx_hidden_Payload isSessionRequest_Payload `protobuf_oneof:"payload"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                   protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Id           string                   `protobuf:"bytes,1,opt,name=id,proto3"`
+	xxx_hidden_Payload      isSessionRequest_Payload `protobuf_oneof:"payload"`
+	xxx_hidden_PriorityHint PriorityHint             `protobuf:"varint,7,opt,name=priority_hint,json=priorityHint,proto3,enum=querysession.v1.PriorityHint"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SessionRequest) Reset() {
@@ -158,6 +203,13 @@ func (x *SessionRequest) GetSelectSeries() *v1.SelectSeriesRequest {
 	return nil
 }
 
+func (x *SessionRequest) GetPriorityHint() PriorityHint {
+	if x != nil {
+		return x.xxx_hidden_PriorityHint
+	}
+	return PriorityHint_PRIORITY_HINT_UNSPECIFIED
+}
+
 func (x *SessionRequest) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -200,6 +252,10 @@ func (x *SessionRequest) SetSelectSeries(v *v1.SelectSeriesRequest) {
 		return
 	}
 	x.xxx_hidden_Payload = &sessionRequest_SelectSeries{v}
+}
+
+func (x *SessionRequest) SetPriorityHint(v PriorityHint) {
+	x.xxx_hidden_PriorityHint = v
 }
 
 func (x *SessionRequest) HasPayload() bool {
@@ -321,6 +377,9 @@ type SessionRequest_builder struct {
 	ResetStringTable *SessionResetRequest
 	SelectSeries     *v1.SelectSeriesRequest
 	// -- end of xxx_hidden_Payload
+	// Advisory scheduling class for query, next, and select_series. Unspecified
+	// uses server defaults. Control commands ignore this field.
+	PriorityHint PriorityHint
 }
 
 func (b0 SessionRequest_builder) Build() *SessionRequest {
@@ -343,6 +402,7 @@ func (b0 SessionRequest_builder) Build() *SessionRequest {
 	if b.SelectSeries != nil {
 		x.xxx_hidden_Payload = &sessionRequest_SelectSeries{b.SelectSeries}
 	}
+	x.xxx_hidden_PriorityHint = b.PriorityHint
 	return m0
 }
 
@@ -1563,14 +1623,15 @@ var File_querysession_v1_querysession_proto protoreflect.FileDescriptor
 
 const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\n" +
-	"\"querysession/v1/querysession.proto\x12\x0fquerysession.v1\x1a\x14query/v1/query.proto\x1a\x18querier/v1/querier.proto\"\xee\x02\n" +
+	"\"querysession/v1/querysession.proto\x12\x0fquerysession.v1\x1a\x14query/v1/query.proto\x1a\x18querier/v1/querier.proto\"\xb2\x03\n" +
 	"\x0eSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\x05query\x18\x02 \x01(\v2\x1d.querysession.v1.SessionQueryH\x00R\x05query\x122\n" +
 	"\x04next\x18\x03 \x01(\v2\x1c.querysession.v1.SessionNextH\x00R\x04next\x128\n" +
 	"\x06cancel\x18\x04 \x01(\v2\x1e.querysession.v1.SessionCancelH\x00R\x06cancel\x12T\n" +
 	"\x12reset_string_table\x18\x05 \x01(\v2$.querysession.v1.SessionResetRequestH\x00R\x10resetStringTable\x12F\n" +
-	"\rselect_series\x18\x06 \x01(\v2\x1f.querier.v1.SelectSeriesRequestH\x00R\fselectSeriesB\t\n" +
+	"\rselect_series\x18\x06 \x01(\v2\x1f.querier.v1.SelectSeriesRequestH\x00R\fselectSeries\x12B\n" +
+	"\rpriority_hint\x18\a \x01(\x0e2\x1d.querysession.v1.PriorityHintR\fpriorityHintB\t\n" +
 	"\apayload\"\xdf\x01\n" +
 	"\fSessionQuery\x129\n" +
 	"\n" +
@@ -1627,50 +1688,56 @@ const file_querysession_v1_querysession_proto_rawDesc = "" +
 	"\x11QUERY_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11QUERY_LABEL_NAMES\x10\x01\x12\x16\n" +
 	"\x12QUERY_LABEL_VALUES\x10\x02\x12\x17\n" +
-	"\x13QUERY_SERIES_LABELS\x10\x03B\xd3\x01\n" +
+	"\x13QUERY_SERIES_LABELS\x10\x03*j\n" +
+	"\fPriorityHint\x12\x1d\n" +
+	"\x19PRIORITY_HINT_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19PRIORITY_HINT_INTERACTIVE\x10\x01\x12\x1c\n" +
+	"\x18PRIORITY_HINT_BACKGROUND\x10\x02B\xd3\x01\n" +
 	"\x13com.querysession.v1B\x11QuerysessionProtoP\x01ZLgithub.com/grafana/pyroscope/api/gen/proto/go/querysession/v1;querysessionv1\xa2\x02\x03QXX\xaa\x02\x0fQuerysession.V1\xca\x02\x0fQuerysession\\V1\xe2\x02\x1bQuerysession\\V1\\GPBMetadata\xea\x02\x10Querysession::V1b\x06proto3"
 
-var file_querysession_v1_querysession_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_querysession_v1_querysession_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_querysession_v1_querysession_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_querysession_v1_querysession_proto_goTypes = []any{
 	(QueryType)(0),                 // 0: querysession.v1.QueryType
-	(*SessionRequest)(nil),         // 1: querysession.v1.SessionRequest
-	(*SessionQuery)(nil),           // 2: querysession.v1.SessionQuery
-	(*SessionNext)(nil),            // 3: querysession.v1.SessionNext
-	(*SessionCancel)(nil),          // 4: querysession.v1.SessionCancel
-	(*SessionResetRequest)(nil),    // 5: querysession.v1.SessionResetRequest
-	(*SessionFrame)(nil),           // 6: querysession.v1.SessionFrame
-	(*SessionPage)(nil),            // 7: querysession.v1.SessionPage
-	(*SessionStringDelta)(nil),     // 8: querysession.v1.SessionStringDelta
-	(*SessionLabelSet)(nil),        // 9: querysession.v1.SessionLabelSet
-	(*SessionLabelRef)(nil),        // 10: querysession.v1.SessionLabelRef
-	(*SessionComplete)(nil),        // 11: querysession.v1.SessionComplete
-	(*SessionError)(nil),           // 12: querysession.v1.SessionError
-	(*SessionTableReset)(nil),      // 13: querysession.v1.SessionTableReset
-	(*v1.SelectSeriesRequest)(nil), // 14: querier.v1.SelectSeriesRequest
-	(*v11.SeriesWindow)(nil),       // 15: query.v1.SeriesWindow
+	(PriorityHint)(0),              // 1: querysession.v1.PriorityHint
+	(*SessionRequest)(nil),         // 2: querysession.v1.SessionRequest
+	(*SessionQuery)(nil),           // 3: querysession.v1.SessionQuery
+	(*SessionNext)(nil),            // 4: querysession.v1.SessionNext
+	(*SessionCancel)(nil),          // 5: querysession.v1.SessionCancel
+	(*SessionResetRequest)(nil),    // 6: querysession.v1.SessionResetRequest
+	(*SessionFrame)(nil),           // 7: querysession.v1.SessionFrame
+	(*SessionPage)(nil),            // 8: querysession.v1.SessionPage
+	(*SessionStringDelta)(nil),     // 9: querysession.v1.SessionStringDelta
+	(*SessionLabelSet)(nil),        // 10: querysession.v1.SessionLabelSet
+	(*SessionLabelRef)(nil),        // 11: querysession.v1.SessionLabelRef
+	(*SessionComplete)(nil),        // 12: querysession.v1.SessionComplete
+	(*SessionError)(nil),           // 13: querysession.v1.SessionError
+	(*SessionTableReset)(nil),      // 14: querysession.v1.SessionTableReset
+	(*v1.SelectSeriesRequest)(nil), // 15: querier.v1.SelectSeriesRequest
+	(*v11.SeriesWindow)(nil),       // 16: query.v1.SeriesWindow
 }
 var file_querysession_v1_querysession_proto_depIdxs = []int32{
-	2,  // 0: querysession.v1.SessionRequest.query:type_name -> querysession.v1.SessionQuery
-	3,  // 1: querysession.v1.SessionRequest.next:type_name -> querysession.v1.SessionNext
-	4,  // 2: querysession.v1.SessionRequest.cancel:type_name -> querysession.v1.SessionCancel
-	5,  // 3: querysession.v1.SessionRequest.reset_string_table:type_name -> querysession.v1.SessionResetRequest
-	14, // 4: querysession.v1.SessionRequest.select_series:type_name -> querier.v1.SelectSeriesRequest
-	0,  // 5: querysession.v1.SessionQuery.query_type:type_name -> querysession.v1.QueryType
-	7,  // 6: querysession.v1.SessionFrame.page:type_name -> querysession.v1.SessionPage
-	11, // 7: querysession.v1.SessionFrame.complete:type_name -> querysession.v1.SessionComplete
-	12, // 8: querysession.v1.SessionFrame.error:type_name -> querysession.v1.SessionError
-	13, // 9: querysession.v1.SessionFrame.table_reset:type_name -> querysession.v1.SessionTableReset
-	15, // 10: querysession.v1.SessionFrame.timeline:type_name -> query.v1.SeriesWindow
-	0,  // 11: querysession.v1.SessionPage.query_type:type_name -> querysession.v1.QueryType
-	8,  // 12: querysession.v1.SessionPage.strings:type_name -> querysession.v1.SessionStringDelta
-	9,  // 13: querysession.v1.SessionPage.series:type_name -> querysession.v1.SessionLabelSet
-	10, // 14: querysession.v1.SessionLabelSet.labels:type_name -> querysession.v1.SessionLabelRef
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	3,  // 0: querysession.v1.SessionRequest.query:type_name -> querysession.v1.SessionQuery
+	4,  // 1: querysession.v1.SessionRequest.next:type_name -> querysession.v1.SessionNext
+	5,  // 2: querysession.v1.SessionRequest.cancel:type_name -> querysession.v1.SessionCancel
+	6,  // 3: querysession.v1.SessionRequest.reset_string_table:type_name -> querysession.v1.SessionResetRequest
+	15, // 4: querysession.v1.SessionRequest.select_series:type_name -> querier.v1.SelectSeriesRequest
+	1,  // 5: querysession.v1.SessionRequest.priority_hint:type_name -> querysession.v1.PriorityHint
+	0,  // 6: querysession.v1.SessionQuery.query_type:type_name -> querysession.v1.QueryType
+	8,  // 7: querysession.v1.SessionFrame.page:type_name -> querysession.v1.SessionPage
+	12, // 8: querysession.v1.SessionFrame.complete:type_name -> querysession.v1.SessionComplete
+	13, // 9: querysession.v1.SessionFrame.error:type_name -> querysession.v1.SessionError
+	14, // 10: querysession.v1.SessionFrame.table_reset:type_name -> querysession.v1.SessionTableReset
+	16, // 11: querysession.v1.SessionFrame.timeline:type_name -> query.v1.SeriesWindow
+	0,  // 12: querysession.v1.SessionPage.query_type:type_name -> querysession.v1.QueryType
+	9,  // 13: querysession.v1.SessionPage.strings:type_name -> querysession.v1.SessionStringDelta
+	10, // 14: querysession.v1.SessionPage.series:type_name -> querysession.v1.SessionLabelSet
+	11, // 15: querysession.v1.SessionLabelSet.labels:type_name -> querysession.v1.SessionLabelRef
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_querysession_v1_querysession_proto_init() }
@@ -1697,7 +1764,7 @@ func file_querysession_v1_querysession_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_querysession_v1_querysession_proto_rawDesc), len(file_querysession_v1_querysession_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,

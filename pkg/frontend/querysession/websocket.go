@@ -205,7 +205,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		taskCtx, stop := context.WithCancel(ctx)
 		c.active[req.ID] = stop
-		background := req.Op == "query"
+		background := req.background()
 		enqueued := time.Now()
 		run := func() {
 			defer workers.Done()

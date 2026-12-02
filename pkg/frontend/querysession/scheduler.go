@@ -1,7 +1,7 @@
 package querysession
 
-// pageScheduler is guarded by the connection mutex. Metadata starts are
-// background work; timeline requests and cursor continuations are interactive.
+// pageScheduler is guarded by the connection mutex. It receives the effective
+// scheduling class after applying request hints and server defaults.
 type pageScheduler struct {
 	interactive, background            []func()
 	running, runningBackground, streak int

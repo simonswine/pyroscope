@@ -16,12 +16,25 @@ import (
 // This value type avoids copying protobuf message-state locks into sessions.
 type Request struct {
 	SelectSeries         *querierv1.SelectSeriesRequest
+	PriorityHint         querysessionv1.PriorityHint
 	ID, Op, Type         string
 	Start, End           int64
 	Matchers, LabelNames []string
 	Name                 string
 	PageSize             int
 	NextToken, TargetID  string
+}
+
+// background reports the server's scheduling class for a query operation.
+func (r Request) background() bool {
+	switch r.PriorityHint {
+	case querysessionv1.PriorityHint_PRIORITY_HINT_BACKGROUND:
+		return true
+	case querysessionv1.PriorityHint_PRIORITY_HINT_INTERACTIVE:
+		return false
+	default:
+		return r.Op == "query"
+	}
 }
 
 // StringDelta is the normalized form of a generated SessionStringDelta.
@@ -78,7 +91,7 @@ func wireIndex(v int) (uint32, error) {
 }
 
 func (r Request) MarshalJSON() ([]byte, error) {
-	out := querysessionv1.SessionRequest_builder{Id: r.ID}
+	out := querysessionv1.SessionRequest_builder{Id: r.ID, PriorityHint: r.PriorityHint}
 	switch r.Op {
 	case "select_series":
 		out.SelectSeries = r.SelectSeries
@@ -112,7 +125,14 @@ func (r *Request) UnmarshalJSON(b []byte) error {
 	if err := protojson.Unmarshal(b, &in); err != nil {
 		return err
 	}
-	out := Request{ID: in.GetId()}
+	out := Request{ID: in.GetId(), PriorityHint: in.GetPriorityHint()}
+	switch out.PriorityHint {
+	case querysessionv1.PriorityHint_PRIORITY_HINT_UNSPECIFIED,
+		querysessionv1.PriorityHint_PRIORITY_HINT_INTERACTIVE,
+		querysessionv1.PriorityHint_PRIORITY_HINT_BACKGROUND:
+	default:
+		return fmt.Errorf("unsupported priority hint %v", out.PriorityHint)
+	}
 	switch in.WhichPayload() {
 	case querysessionv1.SessionRequest_SelectSeries_case:
 		out.Op, out.SelectSeries = "select_series", in.GetSelectSeries()
