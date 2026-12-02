@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,6 +21,8 @@ import (
 	"unicode"
 
 	"github.com/gorilla/websocket"
+	querierv1 "github.com/grafana/pyroscope/api/gen/proto/go/querier/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/grafana/pyroscope/v2/pkg/frontend/querysession"
 	phlaremodel "github.com/grafana/pyroscope/v2/pkg/model"
@@ -32,6 +35,8 @@ const replHelp = `Commands:
   selector {service_name="abcd"}
   page_size 10000              Set page size for new queries (1..10000)
   series [label_name ...]      Query series, optionally projecting labels
+  timeline <profile-type> <step-seconds> [group-by-label ...]
+                              Stream timeline windows as JSON; uses from/to/selector
   label_names                 Query label names
   label_values job            Query values of a label
   next [query-id]              Fetch another page (defaults to latest query)
@@ -253,6 +258,33 @@ func (s *replState) command(line string) (replAction, error) {
 			fmt.Fprintf(&b, "\n[%s] %s: busy=%t query_complete=%t cancelled=%t has_next=%t disconnected=%t", q.id, q.kind, q.busy, q.complete, q.cancelled, q.next != "", q.disconnected)
 		}
 		return replAction{message: b.String()}, nil
+	case "timeline":
+		if len(args) < 2 {
+			return replAction{}, errors.New("usage: timeline <profile-type> <step-seconds> [group-by-label ...]")
+		}
+		if _, err := phlaremodel.ParseProfileTypeSelector(args[0]); err != nil {
+			return replAction{}, fmt.Errorf("invalid profile type: %w", err)
+		}
+		step, err := strconv.ParseFloat(args[1], 64)
+		if err != nil || math.IsNaN(step) || math.IsInf(step, 0) || step < 0.001 || step >= float64(math.MaxInt64)/1000 {
+			return replAction{}, errors.New("step must be finite and at least 0.001 seconds")
+		}
+		p := queryParams{From: s.from, To: s.to}
+		from, to, err := p.parseFromTo()
+		if err != nil {
+			return replAction{}, err
+		}
+		if len(s.pending) >= 8 {
+			return replAction{}, errors.New("too many in-flight requests; wait or cancel a query")
+		}
+		req := &querysession.Request{ID: s.id("q"), Op: "select_series", SelectSeries: &querierv1.SelectSeriesRequest{
+			ProfileTypeID: args[0], LabelSelector: s.selector, Start: from.UnixMilli(), End: to.UnixMilli(), Step: step, GroupBy: args[2:],
+		}}
+		q := &replQuery{id: req.ID, kind: "Timeline", busy: true}
+		s.queries[q.id] = q
+		s.pending[q.id] = &replPending{query: q}
+		s.last = q.id
+		return replAction{request: req, message: fmt.Sprintf("[%s] Timeline started", q.id)}, nil
 	case "series", "label_names", "label_values":
 		if cmd == "label_names" && arg != "" {
 			return replAction{}, errors.New("usage: label_names")
@@ -375,6 +407,14 @@ func (s *replState) accept(f querysession.Frame) (string, error) {
 			q.next = ""
 			return fmt.Sprintf("[%s] cancellation acknowledged for %s", f.ID, q.id), nil
 		}
+		if q.kind == "Timeline" {
+			if !f.QueryComplete {
+				return "", errors.New("protocol: incomplete timeline completion")
+			}
+			delete(s.pending, f.ID)
+			q.busy, q.complete = false, true
+			return fmt.Sprintf("[%s] query_complete (%s)", f.ID, q.id), nil
+		}
 		if !pending.page {
 			return "", errors.New("protocol: completion without a page")
 		}
@@ -388,6 +428,15 @@ func (s *replState) accept(f querysession.Frame) (string, error) {
 			return fmt.Sprintf("[%s] query_complete (%s)", f.ID, q.id), nil
 		}
 		return fmt.Sprintf("[%s] page complete; next %s (results provisional)", f.ID, q.id), nil
+	case "timeline":
+		if pending.cancel || pending.reset || q.kind != "Timeline" || f.Timeline == nil {
+			return "", errors.New("protocol: unexpected timeline window")
+		}
+		b, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(f.Timeline)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("[%s] timeline %s", f.ID, b), nil
 	case "page":
 		if pending.cancel || pending.reset || (pending.page && q.next != "") || f.Type != q.kind {
 			return "", errors.New("protocol: unexpected page")
@@ -527,7 +576,7 @@ func (s *replState) connectionLost() {
 func needsREPLConnection(line string) bool {
 	cmd, _ := splitREPLCommand(line)
 	switch cmd {
-	case "series", "label_names", "label_values", "next", "cancel", "reset_string_table":
+	case "timeline", "series", "label_names", "label_values", "next", "cancel", "reset_string_table":
 		return true
 	}
 	return false
