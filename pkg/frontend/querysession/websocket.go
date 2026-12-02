@@ -23,6 +23,8 @@ type connection struct {
 	ws              *websocket.Conn
 	tenant          string
 	writeMu         sync.Mutex
+	output          chan outboundFrame
+	done            <-chan struct{}
 	strings         map[string]int
 	dictionaryBytes int64
 	tableEpoch      uint32
@@ -84,11 +86,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.clients[c] = struct{}{}
 	h.mu.Unlock()
 	defer func() { h.mu.Lock(); delete(h.clients, c); h.mu.Unlock() }()
+	c.output = make(chan outboundFrame)
+	c.done = ctx.Done()
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		c.writeLoop()
+	}()
 	var workers sync.WaitGroup
 	var scheduler pageScheduler
 	limit := h.config.MaxActiveRequests
 	defer func() {
 		cancel()
+		_ = ws.Close()
+		<-writerDone
 		c.mu.Lock()
 		for _, stop := range c.active {
 			stop()
@@ -310,8 +321,7 @@ func (c *connection) writeLocked(f frame) error {
 	if len(b) > c.handler.config.MaxFrameBytes {
 		return ErrLimit
 	}
-	_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	return c.ws.WriteMessage(websocket.TextMessage, b)
+	return c.send(b)
 }
 func (c *connection) writeError(id string, err error) error {
 	code, message := "query_failed", "metadata query failed; restart query"
@@ -414,9 +424,8 @@ func (c *connection) writePageTraced(id, kind string, p *page, qt *queryTrace) e
 	if err = c.handler.charge(c.tenant, addedBytes); err != nil {
 		return err
 	}
-	_ = c.ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	writeStarted := time.Now()
-	if err = c.ws.WriteMessage(websocket.TextMessage, b); err != nil {
+	if err = c.send(b); err != nil {
 		_ = c.handler.charge(c.tenant, -addedBytes)
 		return err
 	}
