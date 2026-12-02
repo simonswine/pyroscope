@@ -13,6 +13,12 @@ enum QueryType {
   QUERY_SERIES_LABELS = 3;
 }
 
+enum PriorityHint {
+  PRIORITY_HINT_UNSPECIFIED = 0;
+  PRIORITY_HINT_INTERACTIVE = 1;
+  PRIORITY_HINT_BACKGROUND = 2;
+}
+
 // JSON-only, uncompressed WebSocket protocol exposed by query-frontends.
 // Each text frame is one SessionRequest or SessionFrame encoded with protobuf
 // JSON, using proto field names. Request IDs multiplex independent operations.
@@ -25,6 +31,9 @@ message SessionRequest {
     SessionResetRequest reset_string_table = 5;
     querier.v1.SelectSeriesRequest select_series = 6;
   }
+  // Advisory scheduling class for query, next, and select_series. Unspecified
+  // uses server defaults. Control commands ignore this field.
+  PriorityHint priority_hint = 7;
 }
 
 message SessionQuery {
