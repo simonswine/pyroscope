@@ -85,6 +85,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Unlock()
 	defer func() { h.mu.Lock(); delete(h.clients, c); h.mu.Unlock() }()
 	var workers sync.WaitGroup
+	var scheduler pageScheduler
+	limit := h.config.MaxActiveRequests
 	defer func() {
 		cancel()
 		c.mu.Lock()
@@ -180,7 +182,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.mu.Unlock()
 			return
 		}
-		if len(c.active) >= h.config.MaxActiveRequests {
+		if len(scheduler.interactive)+len(scheduler.background) >= limit {
 			c.mu.Unlock()
 			if c.writeError(req.ID, ErrLimit) != nil {
 				return
@@ -189,12 +191,33 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		taskCtx, stop := context.WithCancel(ctx)
 		c.active[req.ID] = stop
-		c.mu.Unlock()
-		workers.Add(1)
-		go func(req Request) {
+		background := req.Op == "query"
+		enqueued := time.Now()
+		run := func() {
 			defer workers.Done()
 			defer stop()
-			defer func() { c.mu.Lock(); delete(c.active, req.ID); c.mu.Unlock() }()
+			defer func() {
+				c.mu.Lock()
+				defer c.mu.Unlock()
+				delete(c.active, req.ID)
+				scheduler.running--
+				if background {
+					scheduler.runningBackground--
+				}
+				if ctx.Err() == nil {
+					scheduler.dispatch(limit)
+				}
+			}()
+			if taskCtx.Err() != nil {
+				return
+			}
+			if time.Since(enqueued) >= h.config.TTL {
+				if c.writeError(req.ID, context.DeadlineExceeded) != nil {
+					cancel()
+					_ = ws.Close()
+				}
+				return
+			}
 			var cursor *cursor
 			var err error
 			var qt *queryTrace
@@ -265,7 +288,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					_ = ws.Close()
 				}
 			}
-		}(req)
+		}
+		scheduler.enqueue(background, func() {
+			workers.Add(1)
+			go run()
+		})
+		scheduler.dispatch(limit)
+		c.mu.Unlock()
 	}
 }
 func (c *connection) write(f frame) error {
