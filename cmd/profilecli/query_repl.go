@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -120,8 +121,14 @@ func (c *phlareClient) dialQuerySession(ctx context.Context) (*websocket.Conn, e
 	conn, resp, err := dialer.DialContext(ctx, target, req.Header)
 	if err != nil {
 		if resp != nil {
+			var body []byte
 			if resp.Body != nil {
+				body, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
 				_ = resp.Body.Close()
+			}
+			body = bytes.TrimSpace(body)
+			if len(body) > 0 {
+				return nil, fmt.Errorf("query-session handshake: HTTP %d (requires the v2 query-frontend metadata endpoint); response body: %q", resp.StatusCode, body)
 			}
 			return nil, fmt.Errorf("query-session handshake: HTTP %d (requires the v2 query-frontend metadata endpoint)", resp.StatusCode)
 		}

@@ -256,6 +256,28 @@ func TestREPLHandshakeAuthentication(t *testing.T) {
 		})
 	}
 }
+
+func TestREPLHandshakeErrorIncludesResponseBody(t *testing.T) {
+	for _, body := range []string{"", "tenant\x1b[31m required\n"} {
+		t.Run(fmt.Sprintf("body=%q", body), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(body))
+			}))
+			defer server.Close()
+			client := &phlareClient{URL: server.URL, TenantID: "t"}
+			_, err := client.dialQuerySession(context.Background())
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "HTTP 401")
+			if body == "" {
+				require.NotContains(t, err.Error(), "response body:")
+			} else {
+				require.Contains(t, err.Error(), `response body: "tenant\x1b[31m required"`)
+				require.NotContains(t, err.Error(), "\x1b")
+			}
+		})
+	}
+}
 func TestREPLWithQuerySessionServer(t *testing.T) {
 	var mu sync.Mutex
 	var requests []querysession.Request
