@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	metastorev1 "github.com/grafana/pyroscope/api/gen/proto/go/metastore/v1"
 	queryv1 "github.com/grafana/pyroscope/api/gen/proto/go/query/v1"
 	typesv1 "github.com/grafana/pyroscope/api/gen/proto/go/types/v1"
 	"github.com/grafana/pyroscope/v2/pkg/model/attributetable"
@@ -50,7 +51,11 @@ func (q *QueryBackend) streamSeriesWindows(req *queryv1.InvokeRequest, stream qu
 		}
 		first := int64(uint64(start) + group.first*uint64(step))
 		last := int64(uint64(start) + group.last*uint64(step))
-		r := &queryv1.InvokeRequest{Tenant: req.Tenant, StartTime: first - step, EndTime: last, LabelSelector: req.LabelSelector, Query: []*queryv1.Query{query}, Options: req.Options, QueryPlan: queryplan.Build(group.blocks, 4, 20)}
+		blocks := make([]*metastorev1.BlockMeta, len(group.blocks))
+		for i, b := range group.blocks {
+			blocks[i] = b.CloneVT()
+		}
+		r := &queryv1.InvokeRequest{Tenant: req.Tenant, StartTime: first - step, EndTime: last, LabelSelector: req.LabelSelector, Query: []*queryv1.Query{query}, Options: req.Options, QueryPlan: queryplan.Build(blocks, 4, 20)}
 		resp, err := q.Invoke(ctx, r)
 		if err != nil {
 			return err
