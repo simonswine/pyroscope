@@ -264,39 +264,12 @@ This example requires the following:
 In this mode, Pyroscope also serves `/metrics` and `/ready` only on the separate port.
 Before you enable it, point readiness probes and Prometheus scrape jobs at that port.
 
-The following nginx configuration exposes this port on its own host name to a separate list of operator users, and limits which tenants each operator can inspect:
+The following nginx configuration exposes this port on its own host name and uses a separate password file for operators.
+Give access only to operators you trust with data from every tenant. This configuration doesn't provide tenant-scoped operator access.
 
 ```nginx
 upstream pyroscope_admin {
     server <PYROSCOPE_ADMIN_ADDRESS>;
-}
-
-# Tenants that each operator can inspect in the block browser.
-map "$remote_user:$uri" $pyroscope_admin_path_blocked {
-    default 0;
-    "~^<ALL_TENANTS_OPERATOR>:" 0;
-    "~^<TENANT_OPERATOR>:/(ops/object-store/tenants|store-gateway/tenant)/<TENANT_ID>(/|$)" 0;
-    "~^[^:]*:/(ops/object-store/tenants|store-gateway/tenant)/[^/]+" 1;
-}
-
-# Tenants that each operator can send in the X-Scope-OrgID header.
-map "$remote_user:$http_x_scope_orgid" $pyroscope_admin_header_blocked {
-    default 1;
-    "~^[^:]*:$" 0;
-    "~^<ALL_TENANTS_OPERATOR>:" 0;
-    "<TENANT_OPERATOR>:<TENANT_ID>" 0;
-}
-
-# Send a request to Pyroscope only if neither map block blocks it.
-map "$pyroscope_admin_path_blocked$pyroscope_admin_header_blocked" $pyroscope_admin_backend {
-    "00"    pyroscope_admin;
-    default 127.0.0.1:8403;
-}
-
-# Reject blocked requests.
-server {
-    listen 127.0.0.1:8403;
-    return 403;
 }
 
 server {
@@ -310,7 +283,7 @@ server {
     auth_basic_user_file <OPERATOR_PASSWORD_FILE_PATH>;
 
     location / {
-        proxy_pass         http://$pyroscope_admin_backend;
+        proxy_pass         http://pyroscope_admin;
         proxy_http_version 1.1;
         proxy_set_header   Host $host;
     }
@@ -323,21 +296,6 @@ Replace the following:
 - _`<OPERATOR_HOST_NAME>`_: the host name that operators use to reach the proxy.
 - _`<TLS_CERTIFICATE_PATH>`_ and _`<TLS_KEY_PATH>`_: the paths to your TLS certificate and private key.
 - _`<OPERATOR_PASSWORD_FILE_PATH>`_: the path to a password file that contains only operators.
-- _`<ALL_TENANTS_OPERATOR>`_: an operator who can inspect every tenant.
-- _`<TENANT_OPERATOR>`_ and _`<TENANT_ID>`_: an operator who can inspect only one tenant, and that tenant.
-
-The first `map` block checks the tenant in block browser URLs, because a browser doesn't send a tenant header when it opens those pages.
-The second `map` block checks the `X-Scope-OrgID` header.
-The third `map` block sends blocked requests to a local server that returns `403 Forbidden`.
-nginx picks that server only after it checks the password, so a blocked request without valid credentials still gets `401 Unauthorized`, and the response doesn't reveal which user names exist.
-If port `8403` is in use, change it in the third `map` block and in the `listen` directive.
-
-To add an operator, add a rule to each of the first two `map` blocks.
-In the first block, put the rule before the last rule, because nginx uses the first regular expression that matches.
-If a tenant ID contains `.`, write it as `\.`.
-
-The tenant checks don't cover other operational pages, for example the list of tenant names, ring status, and the runtime configuration.
-Give operator credentials only to people you trust with that information.
 
 ## Security checklist
 
