@@ -163,7 +163,7 @@ upstream pyroscope {
 # Map each basic authentication user to a tenant ID.
 map $remote_user $pyroscope_tenant {
     default       "";
-    "<USER_NAME>" "<TENANT_ID>";
+    "~^<USER_NAME>$" "<TENANT_ID>";
 }
 
 server {
@@ -207,6 +207,8 @@ server {
 
 Replace the placeholders the same way as in the single-tenant example.
 In the `map` block, add a line for each user, and replace _`<USER_NAME>`_ with the user name and _`<TENANT_ID>`_ with the tenant that user can access.
+Use letters, digits, underscores, and hyphens in these user names so they don't need regex escaping.
+Keep the `~^` and `$` around each user name: they make nginx match the entire name and respect case.
 Pyroscope rejects users who aren't in the `map` block with `401 Unauthorized`.
 For those users, nginx sends no `X-Scope-OrgID` header, and Pyroscope requires the header when you enable multi-tenancy.
 
