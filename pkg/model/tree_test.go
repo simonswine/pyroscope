@@ -421,6 +421,41 @@ func Test_IterateStacks_LargeRootCount(t *testing.T) {
 	require.Equal(t, rootCount, visitedCount, "should visit all %d root nodes", rootCount)
 }
 
+func Test_CountStacks(t *testing.T) {
+	t.Parallel()
+
+	tree := emptyTree()
+	// Stack 1: root -> a -> b (self=2)
+	tree.InsertStack(2, "root", "a", "b")
+	// Stack 2: root -> a (self=3)
+	tree.InsertStack(3, "root", "a")
+	// Stack 3: root -> a -> a -> c (self=1) -- recursive "a"
+	tree.InsertStack(1, "root", "a", "a", "c")
+
+	wantUses := make(map[FunctionName]int)
+	wantSamples := 0
+	tree.IterateStacks(func(_ FunctionName, self int64, stack []FunctionName) {
+		if self > 0 {
+			wantSamples++
+		}
+		for _, fn := range stack {
+			wantUses[fn]++
+		}
+	})
+
+	gotUses := make(map[FunctionName]int)
+	gotSamples := 0
+	tree.CountStacks(func(name FunctionName, stacks int, hasSelf bool) {
+		if hasSelf {
+			gotSamples++
+		}
+		gotUses[name] += stacks
+	})
+
+	require.Equal(t, wantSamples, gotSamples)
+	require.Equal(t, wantUses, gotUses)
+}
+
 func Test_RenameDistinctNodeNames(t *testing.T) {
 	t.Parallel()
 

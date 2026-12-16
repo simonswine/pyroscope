@@ -201,28 +201,66 @@ func (t *Tree[N, I]) WriteCollapsed(dst io.Writer) {
 }
 
 func (t *Tree[N, I]) IterateStacks(cb func(name N, self int64, stack []N)) {
-	s := 1024
-	if s < len(t.root) {
-		s += len(t.root)
+	type frame struct {
+		n    *node[N]
+		next int
 	}
-	nodes := make([]*node[N], len(t.root), s)
+	path := make([]frame, 1, defaultDFSSize)
+	path[0] = frame{n: &node[N]{children: t.root}}
 	stack := make([]N, 0, 64)
-	copy(nodes, t.root)
-	for len(nodes) > 0 {
-		n := nodes[0]
-		self := n.self
-		label := n.name
-		if self > 0 {
-			current := n
+	for {
+		top := len(path) - 1
+		f := &path[top]
+		if f.next == 0 && top > 0 && f.n.self > 0 {
 			stack = stack[:0]
-			for current != nil && current.parent != nil {
-				stack = append(stack, current.name)
-				current = current.parent
+			for i := top; i >= 1; i-- {
+				stack = append(stack, path[i].n.name)
 			}
-			cb(label, self, stack)
+			cb(f.n.name, f.n.self, stack)
 		}
-		nodes = nodes[1:]
-		nodes = append(nodes, n.children...)
+		if f.next < len(f.n.children) {
+			child := f.n.children[f.next]
+			f.next++
+			path = append(path, frame{n: child})
+			continue
+		}
+		if top == 0 {
+			return
+		}
+		path = path[:top]
+	}
+}
+
+// CountStacks invokes fn for each node in the tree with the number of stacks
+// (nodes with self > 0) in its subtree (including the node itself) and whether
+// the node itself has self > 0.
+func (t *Tree[N, I]) CountStacks(fn func(name N, stacks int, hasSelf bool)) {
+	type frame struct {
+		n      *node[N]
+		next   int
+		stacks int
+	}
+	path := make([]frame, 1, defaultDFSSize)
+	path[0] = frame{n: &node[N]{children: t.root}}
+	for {
+		top := len(path) - 1
+		if f := &path[top]; f.next < len(f.n.children) {
+			child := f.n.children[f.next]
+			f.next++
+			path = append(path, frame{n: child})
+			continue
+		}
+		if top == 0 {
+			return
+		}
+		f := path[top]
+		hasSelf := f.n.self > 0
+		if hasSelf {
+			f.stacks++
+		}
+		fn(f.n.name, f.stacks, hasSelf)
+		path = path[:top]
+		path[top-1].stacks += f.stacks
 	}
 }
 
