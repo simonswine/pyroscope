@@ -184,7 +184,7 @@ func profileFromTree(report *queryv1.TreeReport) (*profilev1.Profile, error) {
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	sortSymbols(t, report.Symbols)
+	numSamples, totalLocations := sortSymbols(t, report.Symbols)
 
 	p.StringTable = report.Symbols.Strings
 	p.Mapping = report.Symbols.Mappings[1:]
@@ -214,18 +214,20 @@ func profileFromTree(report *queryv1.TreeReport) (*profilev1.Profile, error) {
 		return otherLocationID
 	}
 
-	// TODO(simonswine): Back this up with better data
-	p.Sample = make([]*profilev1.Sample, 0, len(report.Tree)/16)
+	samples := make([]profilev1.Sample, numSamples)
+	values := make([]int64, numSamples)
+	allLocationIDs := make([]uint64, 0, totalLocations)
+	p.Sample = make([]*profilev1.Sample, 0, numSamples)
 
 	t.IterateStacks(func(_ phlaremodel.LocationRefName, self int64, stack []phlaremodel.LocationRefName) {
 		if self <= 0 {
 			return
 		}
-		locationIDs := make([]uint64, 0, len(stack))
+		locStart := len(allLocationIDs)
 		for idx, locID := range stack {
 			// when we hit an other, we need to reset the stack
 			if locID == phlaremodel.OtherLocationRef {
-				locationIDs = append(locationIDs, otherLocation())
+				allLocationIDs = append(allLocationIDs, otherLocation())
 				continue
 			}
 			// handle the sentinel location, when it is the root
@@ -235,13 +237,16 @@ func profileFromTree(report *queryv1.TreeReport) (*profilev1.Profile, error) {
 				}
 				panic("unexpected sentinel location")
 			}
-			locationIDs = append(locationIDs, uint64(locID))
+			allLocationIDs = append(allLocationIDs, uint64(locID))
 		}
 
-		p.Sample = append(p.Sample, &profilev1.Sample{
-			LocationId: locationIDs,
-			Value:      []int64{self},
-		})
+		i := len(p.Sample)
+		values[i] = self
+		samples[i] = profilev1.Sample{
+			LocationId: allLocationIDs[locStart:len(allLocationIDs):len(allLocationIDs)],
+			Value:      values[i : i+1 : i+1],
+		}
+		p.Sample = append(p.Sample, &samples[i])
 	})
 
 	return &p, nil
@@ -266,13 +271,17 @@ func profileFromTree(report *queryv1.TreeReport) (*profilev1.Profile, error) {
 // Two things still depend on the order in which reports were merged: which
 // mapping is first, if the reports do not agree on it, and the order of two
 // locations that are used equally often and have the same hash.
-func sortSymbols(t *phlaremodel.LocationRefNameTree, s *queryv1.TreeSymbols) {
+func sortSymbols(t *phlaremodel.LocationRefNameTree, s *queryv1.TreeSymbols) (numSamples, totalLocations int) {
 	uses := make([]int, len(s.Locations))
-	t.IterateStacks(func(_ phlaremodel.LocationRefName, _ int64, stack []phlaremodel.LocationRefName) {
-		for _, ref := range stack {
-			if ref > 0 && int(ref) < len(uses) {
-				uses[ref]++
-			}
+	t.CountStacks(func(ref phlaremodel.LocationRefName, stacks int, hasSelf bool) {
+		if hasSelf {
+			numSamples++
+		}
+		if ref != 0 {
+			totalLocations += stacks
+		}
+		if ref > 0 && int(ref) < len(uses) {
+			uses[ref] += stacks
 		}
 	})
 	hash := func(ref int) uint64 {
@@ -302,7 +311,7 @@ func sortSymbols(t *phlaremodel.LocationRefNameTree, s *queryv1.TreeSymbols) {
 		locations[id].Id = uint64(id)
 	}
 	s.Locations = locations
-	t.FormatNodeNames(func(ref phlaremodel.LocationRefName) phlaremodel.LocationRefName {
+	t.RenameDistinctNodeNames(func(ref phlaremodel.LocationRefName) phlaremodel.LocationRefName {
 		if ref > 0 && int(ref) < len(renamed) {
 			return renamed[ref]
 		}
@@ -335,6 +344,7 @@ func sortSymbols(t *phlaremodel.LocationRefNameTree, s *queryv1.TreeSymbols) {
 		f.Filename = int64(stringIDs.id(uint64(f.Filename)))
 	}
 	s.Strings = inOrder(s.Strings, stringIDs.order())
+	return numSamples, totalLocations
 }
 
 // firstUseIDs gives out new IDs in the order in which the old IDs are first
