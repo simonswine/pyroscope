@@ -2,15 +2,16 @@ package model
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/xlab/treeprint"
 
 	"github.com/grafana/pyroscope/v2/pkg/og/util/varint"
-	"github.com/grafana/pyroscope/v2/pkg/slices"
 	"github.com/grafana/pyroscope/v2/pkg/util/minheap"
 )
 
@@ -290,6 +291,41 @@ func (t *Tree[N, I]) FormatNodeNames(fn func(N) N) {
 	t.Fix()
 }
 
+// RenameDistinctNodeNames renames every node using an injective mapping fn
+// (distinct sibling names must map to distinct names) and re-sorts each node's
+// children in a single pass.
+func (t *Tree[N, I]) RenameDistinctNodeNames(fn func(N) N) {
+	if len(t.root) == 0 {
+		return
+	}
+	cmpNode := func(a, b *node[N]) int {
+		return cmp.Compare(a.name, b.name)
+	}
+	for _, n := range t.root {
+		n.name = fn(n.name)
+	}
+	if len(t.root) > 1 {
+		slices.SortFunc(t.root, cmpNode)
+	}
+	nodes := make([]*node[N], 0, defaultDFSSize)
+	nodes = append(nodes, t.root...)
+	for len(nodes) > 0 {
+		n := nodes[len(nodes)-1]
+		nodes = nodes[:len(nodes)-1]
+		children := n.children
+		if len(children) == 0 {
+			continue
+		}
+		for _, c := range children {
+			c.name = fn(c.name)
+		}
+		if len(children) > 1 {
+			slices.SortFunc(children, cmpNode)
+		}
+		nodes = append(nodes, children...)
+	}
+}
+
 // Fix re-establishes order of nodes and merges duplicates.
 func (t *Tree[N, I]) Fix() {
 	if len(t.root) == 0 {
@@ -307,8 +343,8 @@ func (t *Tree[N, I]) Fix() {
 		if len(n) == 0 {
 			continue
 		}
-		sort.Slice(n, func(i, j int) bool {
-			return n[i].name < n[j].name
+		slices.SortFunc(n, func(a, b *node[N]) int {
+			return cmp.Compare(a.name, b.name)
 		})
 		p := n[0]
 		j := 1

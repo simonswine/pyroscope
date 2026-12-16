@@ -420,3 +420,37 @@ func Test_IterateStacks_LargeRootCount(t *testing.T) {
 
 	require.Equal(t, rootCount, visitedCount, "should visit all %d root nodes", rootCount)
 }
+
+func Test_RenameDistinctNodeNames(t *testing.T) {
+	t.Parallel()
+
+	t1 := new(LocationRefNameTree)
+	t1.InsertStack(10, 1, 2, 3)
+	t1.InsertStack(20, 1, 4)
+	t1.InsertStack(5, OtherLocationRef)
+
+	t2 := new(LocationRefNameTree)
+	t2.InsertStack(10, 1, 2, 3)
+	t2.InsertStack(20, 1, 4)
+	t2.InsertStack(5, OtherLocationRef)
+
+	remap := func(n LocationRefName) LocationRefName {
+		switch n {
+		case 1:
+			return 4
+		case 2:
+			return 3
+		case 3:
+			return 2
+		case 4:
+			return 1
+		default:
+			return n
+		}
+	}
+
+	t1.FormatNodeNames(remap)
+	t2.RenameDistinctNodeNames(remap)
+
+	require.Equal(t, t1.String(), t2.String())
+}
